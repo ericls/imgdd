@@ -1,12 +1,14 @@
 package httpserver
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"mime"
 	"net/http"
+	"reflect"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -84,23 +86,102 @@ func writeBodyError(w http.ResponseWriter, err error, expected string) {
 
 // decodeStrictJSON decodes exactly one JSON value from body into dest,
 // rejecting unknown fields so a misspelled field is an error rather than
-// ignored. An empty body gives io.EOF.
+// ignored. Field names must match exactly and appear once: encoding/json
+// alone would accept "Title" for "title" and let a repeated field silently
+// win. An empty body gives io.EOF.
 func decodeStrictJSON(body io.Reader, dest any) error {
 	decoder := json.NewDecoder(body)
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(dest); err != nil {
+	var raw json.RawMessage
+	if err := decoder.Decode(&raw); err != nil {
 		return err
 	}
 	_, err := decoder.Token()
-	if errors.Is(err, io.EOF) {
-		return nil
+	if err == nil {
+		return errors.New("unexpected data after the JSON value")
 	}
-	if err != nil {
+	if !errors.Is(err, io.EOF) {
 		// Keep read errors such as *http.MaxBytesError, so an oversized body
 		// is still reported as too large.
 		return err
 	}
-	return errors.New("unexpected data after the JSON value")
+	if err := checkExactJSONFields(json.NewDecoder(bytes.NewReader(raw)), reflect.TypeOf(dest)); err != nil {
+		return err
+	}
+	strict := json.NewDecoder(bytes.NewReader(raw))
+	strict.DisallowUnknownFields()
+	return strict.Decode(dest)
+}
+
+// checkExactJSONFields reads one JSON value from decoder and checks that
+// every object in it, at any depth, names only fields of the matching
+// struct in t, spelled exactly as their json tags, each at most once. A nil
+// t (a value whose Go type is not a struct, slice or map) only checks for
+// repeated fields.
+func checkExactJSONFields(decoder *json.Decoder, t reflect.Type) error {
+	for t != nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	token, err := decoder.Token()
+	if err != nil {
+		return err
+	}
+	switch token {
+	case json.Delim('['):
+		var elem reflect.Type
+		if t != nil && (t.Kind() == reflect.Slice || t.Kind() == reflect.Array) {
+			elem = t.Elem()
+		}
+		for decoder.More() {
+			if err := checkExactJSONFields(decoder, elem); err != nil {
+				return err
+			}
+		}
+		_, err = decoder.Token()
+		return err
+	case json.Delim('{'):
+		var fields map[string]reflect.Type
+		if t != nil && t.Kind() == reflect.Struct {
+			fields = map[string]reflect.Type{}
+			for i := 0; i < t.NumField(); i++ {
+				field := t.Field(i)
+				name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+				if name == "-" || !field.IsExported() {
+					continue
+				}
+				if name == "" {
+					name = field.Name
+				}
+				fields[name] = field.Type
+			}
+		}
+		seen := map[string]bool{}
+		for decoder.More() {
+			keyToken, err := decoder.Token()
+			if err != nil {
+				return err
+			}
+			key := keyToken.(string)
+			if seen[key] {
+				return fmt.Errorf("field %q is given more than once", key)
+			}
+			seen[key] = true
+			var fieldType reflect.Type
+			if fields != nil {
+				var ok bool
+				if fieldType, ok = fields[key]; !ok {
+					return fmt.Errorf("unknown field %q", key)
+				}
+			} else if t != nil && t.Kind() == reflect.Map {
+				fieldType = t.Elem()
+			}
+			if err := checkExactJSONFields(decoder, fieldType); err != nil {
+				return err
+			}
+		}
+		_, err = decoder.Token()
+		return err
+	}
+	return nil
 }
 
 // apiKeyRequest runs the checks shared by the calls that need an API key:

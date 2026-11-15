@@ -289,6 +289,18 @@ func makeAPICreateImagesHandler(
 			return
 		}
 
+		// These fields are read from the multipart body only; in the query
+		// string they would be dropped without a word, and an image meant
+		// for an album would silently land outside it.
+		for _, key := range []string{"album", "caption", "expires_in"} {
+			if r.URL.Query().Has(key) {
+				writeAPIError(w, http.StatusBadRequest, "invalid_request", fmt.Sprintf(
+					"Send %s as a field of the multipart body, not in the query string", key,
+				))
+				return
+			}
+		}
+
 		maxBodyBytes := apiMaxImagesPerRequest*conf.ImageMaxUploadBytes + apiMultipartOverheadBytes
 		r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
 		err = r.ParseMultipartForm(conf.ImageMaxUploadBytes)

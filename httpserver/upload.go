@@ -2,6 +2,7 @@ package httpserver
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -191,6 +192,10 @@ func createUploadedImage(
 		storedImage, err = imageRepo.CreateAndSaveUploadedImageInAlbum(&img, detectedMimeType, exifRemovedBytes, storageDef.Id, storageInstance.Save, opts.AlbumId, opts.Caption)
 	} else {
 		storedImage, err = imageRepo.CreateAndSaveUploadedImage(&img, detectedMimeType, exifRemovedBytes, storageDef.Id, storageInstance.Save)
+	}
+	if errors.Is(err, image.ErrAlbumNotFound) {
+		// Deleted after the request looked it up.
+		return nil, newUploadError(http.StatusNotFound, "album_not_found", "Album not found")
 	}
 	if err != nil {
 		httpLogger.Error().Stack().Err(err).Msg("Unable to save image")

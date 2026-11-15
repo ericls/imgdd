@@ -172,6 +172,9 @@ func TestAPIAlbums(t *testing.T) {
 			{"application/json", `{"title":1}`},
 			{"application/json", `{"name":"misspelled field"}`},
 			{"application/json", `{"title":"a"}{"title":"b"}`},
+			// Field names are exact and appear once.
+			{"application/json", `{"Title":"wrong case"}`},
+			{"application/json", `{"title":"a","title":"b"}`},
 			{"text/plain", "title"},
 			{"application/x-www-form-urlencoded", "title=a&title=b"},
 			// JSON sent with curl -d's default Content-Type.
@@ -331,6 +334,19 @@ func TestAPIAlbums(t *testing.T) {
 		require.Equal(t, "invalid_album", decodeCreateImages(t, res).Error.Code)
 	})
 
+	t.Run("upload fields in the query string are rejected", func(t *testing.T) {
+		albumID := newAlbum("query")
+		for _, query := range []string{"album=" + albumID, "caption=step+2", "expires_in=60"} {
+			req := newCreateImagesRequestWithFields(t, [][2]string{{"album", albumID}}, apiTestFile{"image", "a.png", img})
+			req.URL.RawQuery = query
+			req.Header.Set("Authorization", "Bearer "+ownerSecret)
+			res := httptest.NewRecorder()
+			httpserver.MakeAPICreateImagesHandler(conf, identityRepo, storageDefRepo, imageRepo, ratelimit.NewRateLimiter(100, 100)).ServeHTTP(res, req)
+			require.Equal(t, http.StatusBadRequest, res.Code, query)
+			require.Equal(t, "invalid_request", decodeCreateImages(t, res).Error.Code, query)
+		}
+	})
+
 	t.Run("an empty album is invalid, not missing", func(t *testing.T) {
 		for _, value := range []string{"", "  "} {
 			res := createImages(ownerSecret, [][2]string{{"album", value}}, apiTestFile{"image", "a.png", img})
@@ -432,21 +448,25 @@ func TestAPIAlbums(t *testing.T) {
 			status int
 			code   string
 		}{
-			"anonymous":                    {"", `{"album":"` + albumID + `","images":[{"id":"` + mine + `"}]}`, http.StatusUnauthorized, "invalid_api_key"},
-			"not the album owner":          {siteOwnerSecret, `{"album":"` + albumID + `","images":[{"id":"` + theirs + `"}]}`, http.StatusNotFound, "album_not_found"},
-			"someone else's image":         {ownerSecret, `{"album":"` + albumID + `","images":[{"id":"` + mine + `"},{"id":"` + theirs + `"}]}`, http.StatusNotFound, "image_not_found"},
-			"guest image":                  {ownerSecret, `{"album":"` + albumID + `","images":[{"id":"` + guest + `"}]}`, http.StatusNotFound, "image_not_found"},
-			"expired image":                {ownerSecret, `{"album":"` + albumID + `","images":[{"id":"` + expired + `"}]}`, http.StatusNotFound, "image_not_found"},
-			"unknown image":                {ownerSecret, `{"album":"` + albumID + `","images":[{"id":"00000000-0000-0000-0000-000000000009"}]}`, http.StatusNotFound, "image_not_found"},
-			"no images":                    {ownerSecret, `{"album":"` + albumID + `","images":[]}`, http.StatusBadRequest, "invalid_images"},
-			"duplicate images":             {ownerSecret, `{"album":"` + albumID + `","images":[{"id":"` + mine + `"},{"id":"` + mine + `"}]}`, http.StatusBadRequest, "invalid_images"},
-			"malformed image id":           {ownerSecret, `{"album":"` + albumID + `","images":[{"id":"nope"}]}`, http.StatusBadRequest, "invalid_images"},
-			"caption too long":             {ownerSecret, `{"album":"` + albumID + `","images":[{"id":"` + mine + `","caption":"` + strings.Repeat("a", 2001) + `"}]}`, http.StatusBadRequest, "invalid_caption"},
-			"misspelled field":             {ownerSecret, `{"album":"` + albumID + `","image":[{"id":"` + mine + `"}]}`, http.StatusBadRequest, "invalid_request"},
-			"no album":                     {ownerSecret, `{"images":[{"id":"` + mine + `"}]}`, http.StatusBadRequest, "invalid_album"},
-			"trailing data past the limit": {ownerSecret, `{"album":"` + albumID + `","images":[{"id":"` + mine + `"}]}` + strings.Repeat(" ", 2<<20) + "x", http.StatusRequestEntityTooLarge, "request_too_large"},
-			"body too large":               {ownerSecret, `{"album":"` + albumID + `","images":[{"id":"` + mine + `","caption":"` + strings.Repeat("a", 2<<20) + `"}]}`, http.StatusRequestEntityTooLarge, "request_too_large"},
-			"images as plain ids":          {ownerSecret, `{"album":"` + albumID + `","images":["` + mine + `"]}`, http.StatusBadRequest, "invalid_request"},
+			"anonymous":                      {"", `{"album":"` + albumID + `","images":[{"id":"` + mine + `"}]}`, http.StatusUnauthorized, "invalid_api_key"},
+			"not the album owner":            {siteOwnerSecret, `{"album":"` + albumID + `","images":[{"id":"` + theirs + `"}]}`, http.StatusNotFound, "album_not_found"},
+			"someone else's image":           {ownerSecret, `{"album":"` + albumID + `","images":[{"id":"` + mine + `"},{"id":"` + theirs + `"}]}`, http.StatusNotFound, "image_not_found"},
+			"guest image":                    {ownerSecret, `{"album":"` + albumID + `","images":[{"id":"` + guest + `"}]}`, http.StatusNotFound, "image_not_found"},
+			"expired image":                  {ownerSecret, `{"album":"` + albumID + `","images":[{"id":"` + expired + `"}]}`, http.StatusNotFound, "image_not_found"},
+			"unknown image":                  {ownerSecret, `{"album":"` + albumID + `","images":[{"id":"00000000-0000-0000-0000-000000000009"}]}`, http.StatusNotFound, "image_not_found"},
+			"no images":                      {ownerSecret, `{"album":"` + albumID + `","images":[]}`, http.StatusBadRequest, "invalid_images"},
+			"duplicate images":               {ownerSecret, `{"album":"` + albumID + `","images":[{"id":"` + mine + `"},{"id":"` + mine + `"}]}`, http.StatusBadRequest, "invalid_images"},
+			"malformed image id":             {ownerSecret, `{"album":"` + albumID + `","images":[{"id":"nope"}]}`, http.StatusBadRequest, "invalid_images"},
+			"caption too long":               {ownerSecret, `{"album":"` + albumID + `","images":[{"id":"` + mine + `","caption":"` + strings.Repeat("a", 2001) + `"}]}`, http.StatusBadRequest, "invalid_caption"},
+			"misspelled field":               {ownerSecret, `{"album":"` + albumID + `","image":[{"id":"` + mine + `"}]}`, http.StatusBadRequest, "invalid_request"},
+			"no album":                       {ownerSecret, `{"images":[{"id":"` + mine + `"}]}`, http.StatusBadRequest, "invalid_album"},
+			"trailing data past the limit":   {ownerSecret, `{"album":"` + albumID + `","images":[{"id":"` + mine + `"}]}` + strings.Repeat(" ", 2<<20) + "x", http.StatusRequestEntityTooLarge, "request_too_large"},
+			"body too large":                 {ownerSecret, `{"album":"` + albumID + `","images":[{"id":"` + mine + `","caption":"` + strings.Repeat("a", 2<<20) + `"}]}`, http.StatusRequestEntityTooLarge, "request_too_large"},
+			"images as plain ids":            {ownerSecret, `{"album":"` + albumID + `","images":["` + mine + `"]}`, http.StatusBadRequest, "invalid_request"},
+			"field in the wrong case":        {ownerSecret, `{"Album":"` + albumID + `","images":[{"id":"` + mine + `"}]}`, http.StatusBadRequest, "invalid_request"},
+			"nested field in the wrong case": {ownerSecret, `{"album":"` + albumID + `","images":[{"ID":"` + mine + `"}]}`, http.StatusBadRequest, "invalid_request"},
+			"album given twice":              {ownerSecret, `{"album":"` + albumID + `","album":"` + albumID + `","images":[{"id":"` + mine + `"}]}`, http.StatusBadRequest, "invalid_request"},
+			"caption given twice":            {ownerSecret, `{"album":"` + albumID + `","images":[{"id":"` + mine + `","caption":"a","caption":"b"}]}`, http.StatusBadRequest, "invalid_request"},
 		} {
 			code, out := addImages(tc.secret, tc.body)
 			require.Equal(t, tc.status, code, name)
