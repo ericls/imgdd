@@ -352,4 +352,13 @@ func TestAlbumRepo(t *testing.T) {
 		_, err := imageRepo.AddImagesToAlbum(uuid.New().String(), []dm.AlbumImageEntry{{ImageId: createImage().Id}}, owner.Id)
 		require.ErrorIs(t, err, image.ErrAlbumNotFound)
 	})
+
+	t.Run("adding to a deleted album fails", func(t *testing.T) {
+		album, err := imageRepo.CreateAlbum("deleted", owner.Id)
+		require.NoError(t, err)
+		_, err = conn.Exec("UPDATE album_table SET deleted_at = now() WHERE id = $1", album.Id)
+		require.NoError(t, err)
+		_, err = imageRepo.AddImagesToAlbum(album.Id, []dm.AlbumImageEntry{{ImageId: createImage().Id}}, owner.Id)
+		require.ErrorIs(t, err, image.ErrAlbumNotFound)
+	})
 }

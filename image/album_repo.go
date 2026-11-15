@@ -94,7 +94,8 @@ func (repo *DBImageRepo) GetAlbumByIdentifier(identifier string) (*dm.Album, err
 	return albumFromRow(&dest[0]), nil
 }
 
-// ErrAlbumNotFound means the album to add images to does not exist.
+// ErrAlbumNotFound means the album to add images to does not exist or has
+// been deleted.
 var ErrAlbumNotFound = errors.New("album not found")
 
 // AddImagesToAlbum adds images to an album with their captions there, as
@@ -142,7 +143,9 @@ func (repo *DBImageRepo) AddImagesToAlbum(albumId string, entries []dm.AlbumImag
 		var album model.AlbumTable
 		err := SELECT(AlbumTable.NextImageNumber).
 			FROM(AlbumTable).
-			WHERE(AlbumTable.ID.EQ(UUID(parsedAlbumId))).
+			// A deleted album is checked under the lock: one deleted after
+			// the caller looked it up must not take new images.
+			WHERE(AlbumTable.ID.EQ(UUID(parsedAlbumId)).AND(AlbumTable.DeletedAt.IS_NULL())).
 			FOR(UPDATE()).
 			Query(txRepo.DB, &album)
 		if errors.Is(err, qrm.ErrNoRows) {
