@@ -163,7 +163,8 @@ A `multipart/form-data` body with these fields:
 | `caption` | no, needs `album` | What each image shows, displayed under it on the album page. Either one value for every image, or exactly one value per image, in the same order as the files. Each is trimmed and at most {{MAX_CAPTION}} characters. Captions are shown as plain text and belong to the image's place in this album. |
 
 The `expires_in`, `album` and `caption` fields are checked before any file is
-stored. If one is invalid, nothing is uploaded.
+stored. If one is invalid, nothing is uploaded. Send them as fields of the
+multipart body: in the query string they are rejected with `invalid_request`.
 
 ### Response
 
@@ -236,8 +237,9 @@ A JSON body:
 - The whole body can be at most {{MAX_ALBUM_BODY_MIB}} MiB. That fits
   {{MAX_ALBUM_IMAGES}} images with full-length captions in any script when the
   JSON carries them as UTF-8. Escaping non-ASCII characters as `\uXXXX` (what
-  Python's `json.dumps` does by default) takes up to 6 bytes per character and
-  can go over: send UTF-8 (`json.dumps(body, ensure_ascii=False)`), or fewer
+  Python's `json.dumps` does by default) takes 6 bytes per character, or 12
+  for one outside the Basic Multilingual Plane such as an emoji, and can go
+  over: send UTF-8 (`json.dumps(body, ensure_ascii=False)`), or fewer
   images per call, if you get `request_too_large`.
 - New images go to the end of the album, in the order given. Images already
   in the album are left as they are, caption included, so the call is safe to
@@ -289,7 +291,7 @@ Match on `code`; `message` may change.
 | --- | --- | --- | --- |
 | `method_not_allowed` | 405 | all | The request did not use `POST`. |
 | `invalid_api_key` | 401 | all | The `Authorization` header is malformed or the key is unknown or revoked. For every call but `createImages`, also when no key was sent. |
-| `invalid_request` | 400 | all | The body could not be parsed: not multipart for `createImages`; not JSON or form data with at most one `title` and no other fields, or with `title` in the query string, for `createAlbum`; not JSON (with `Content-Type: application/json`) in the documented shape, or with unknown fields, for `addImagesToAlbum` and `removeImagesFromAlbum`. |
+| `invalid_request` | 400 | all | The body could not be parsed: not multipart for `createImages`, or with `album`, `caption` or `expires_in` in the query string; not JSON or form data with at most one `title` and no other fields, or with `title` in the query string, for `createAlbum`; not JSON (with `Content-Type: application/json`) in the documented shape, or with unknown fields, for `addImagesToAlbum` and `removeImagesFromAlbum`. In JSON, field names are case-sensitive and each may appear only once. |
 | `rate_limited` | 429 | all | Too many requests: anonymous uploads per IP (reported per image), or album calls per user. Slow down. |
 | `internal_error` | 500 | all | Something went wrong on the server. |
 | `invalid_title` | 400 | createAlbum | The title is longer than {{MAX_TITLE}} characters. |

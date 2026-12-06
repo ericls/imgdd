@@ -26,7 +26,7 @@ const ERROR_CODES: [string, number | string, string][] = [
   [
     "invalid_request",
     400,
-    "The body could not be parsed: not multipart/form-data for createImages; not JSON or form data with at most one title and no other fields for createAlbum; not JSON (with Content-Type: application/json) in the documented shape, or with unknown fields, for addImagesToAlbum and removeImagesFromAlbum.",
+    "The body could not be parsed: not multipart/form-data for createImages, or with album, caption or expires_in in the query string; not JSON or form data with at most one title and no other fields for createAlbum; not JSON (with Content-Type: application/json) in the documented shape, or with unknown fields, for addImagesToAlbum and removeImagesFromAlbum. In JSON, field names are case-sensitive and each may appear only once.",
   ],
   [
     "invalid_title",
@@ -313,7 +313,8 @@ export function APIDocsPage() {
       <p>
         <code>expires_in</code>, <code>album</code> and <code>caption</code> are
         checked before any file is stored. If one is invalid, nothing is
-        uploaded.
+        uploaded. Send them as fields of the multipart body: in the query string
+        they are rejected.
       </p>
       <p>
         Expired images are deleted by a periodic background task, so an image
