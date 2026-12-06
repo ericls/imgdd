@@ -40,25 +40,45 @@ func albumFromRow(row *model.AlbumTable) *dm.Album {
 	if row.CreatedByID != nil {
 		createdById = row.CreatedByID.String()
 	}
+	createdByAPIKeyId := ""
+	if row.CreatedByAPIKeyID != nil {
+		createdByAPIKeyId = row.CreatedByAPIKeyID.String()
+	}
 	return &dm.Album{
-		Id:          row.ID.String(),
-		Identifier:  row.Identifier,
-		Title:       row.Title,
-		CreatedById: createdById,
-		CreatedAt:   row.CreatedAt,
-		UpdatedAt:   row.UpdatedAt,
+		Id:                row.ID.String(),
+		Identifier:        row.Identifier,
+		Title:             row.Title,
+		CreatedById:       createdById,
+		CreatedByAPIKeyId: createdByAPIKeyId,
+		CreatedAt:         row.CreatedAt,
+		UpdatedAt:         row.UpdatedAt,
 	}
 }
 
 // CreateAlbum creates an album owned by createdById. Albums always have an
 // owner, since only the owner may add images to them.
 func (repo *DBImageRepo) CreateAlbum(title string, createdById string) (*dm.Album, error) {
+	return repo.CreateAlbumWithAPIKey(title, createdById, "")
+}
+
+// CreateAlbumWithAPIKey creates an album owned by createdById, recording
+// apiKeyId (or "" for none) as the key it was created with, which decides
+// whether an upload-only key may upload into it.
+func (repo *DBImageRepo) CreateAlbumWithAPIKey(title string, createdById string, apiKeyId string) (*dm.Album, error) {
 	if utf8.RuneCountInString(title) > dm.AlbumMaxTitleLength {
 		return nil, ErrAlbumTitleTooLong
 	}
 	ownerId, err := uuid.Parse(createdById)
 	if err != nil {
 		return nil, ErrAlbumOwnerRequired
+	}
+	var keyId *uuid.UUID
+	if apiKeyId != "" {
+		parsed, err := uuid.Parse(apiKeyId)
+		if err != nil {
+			return nil, err
+		}
+		keyId = &parsed
 	}
 	identifier, err := newAlbumIdentifier()
 	if err != nil {
@@ -68,11 +88,13 @@ func (repo *DBImageRepo) CreateAlbum(title string, createdById string) (*dm.Albu
 		AlbumTable.Identifier,
 		AlbumTable.Title,
 		AlbumTable.CreatedByID,
-	).VALUES(
-		identifier,
-		title,
-		UUID(ownerId),
-	).RETURNING(AlbumTable.AllColumns)
+		AlbumTable.CreatedByAPIKeyID,
+	).MODEL(model.AlbumTable{
+		Identifier:        identifier,
+		Title:             title,
+		CreatedByID:       &ownerId,
+		CreatedByAPIKeyID: keyId,
+	}).RETURNING(AlbumTable.AllColumns)
 	dest := model.AlbumTable{}
 	if err := stmt.Query(repo.DB, &dest); err != nil {
 		return nil, err

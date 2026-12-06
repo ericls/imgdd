@@ -91,7 +91,7 @@ type CreateAPIKeyInput struct {
 	Scope APIKeyScope `json:"scope"`
 	// Seconds until the key expires, from 1 hour to 365 days; null for a key that never expires.
 	ExpiresIn *int `json:"expiresIn,omitempty"`
-	// Default lifetime, in seconds, of images uploaded with the key, from 60 seconds to 365 days; null to keep them.
+	// Lifetime, in seconds, of images uploaded with the key, from 60 seconds to 365 days: the default, and the most an upload may ask for. Null to keep them.
 	ImageExpiresIn *int `json:"imageExpiresIn,omitempty"`
 }
 
@@ -192,8 +192,9 @@ type APIKeyScope string
 const (
 	// Every API intention.
 	APIKeyScopeFull APIKeyScope = "FULL"
-	// Only uploading: createImages and createAlbum. It cannot list albums or change existing ones, so a
-	// leaked key reveals nothing and can only add images.
+	// Only uploading: createImages and createAlbum, and uploading only into albums created with the same
+	// key. It cannot list albums or add to any other album, so a leaked key reveals nothing and cannot
+	// post into albums the owner has shared.
 	APIKeyScopeUpload APIKeyScope = "UPLOAD"
 )
 

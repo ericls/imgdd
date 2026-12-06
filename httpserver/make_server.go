@@ -109,6 +109,10 @@ func MakeServer(
 
 	uploadLimiter := ratelimit.NewRateLimiter(5, 5)
 	go uploadLimiter.Cleanup()
+	// Images uploaded with an API key, per organization user: a run's worth
+	// of screenshots at once, then one every two seconds.
+	apiKeyUploadLimiter := ratelimit.NewRateLimiter(0.5, 60)
+	go apiKeyUploadLimiter.Cleanup()
 	// Keyed by organization user: creating albums needs an API key or a
 	// session.
 	createAlbumLimiter := ratelimit.NewRateLimiter(1, 30)
@@ -177,7 +181,7 @@ func MakeServer(
 	mountImageRedirectRoutes(rootRouter, conf.WebUIHost, storageDefRepo, storedImageRepo)
 	// The API authenticates with API keys only, so it is mounted outside of
 	// appRouter and its session middleware.
-	rootRouter.Handle(apiCreateImagesPath, makeAPICreateImagesHandler(conf, identityRepo, storageDefRepo, imageRepo, uploadLimiter))
+	rootRouter.Handle(apiCreateImagesPath, makeAPICreateImagesHandler(conf, identityRepo, storageDefRepo, imageRepo, uploadLimiter, apiKeyUploadLimiter))
 	rootRouter.Handle(apiCreateAlbumPath, makeAPICreateAlbumHandler(conf, identityRepo, imageRepo, createAlbumLimiter))
 	rootRouter.Handle(apiAddImagesToAlbumPath, makeAPIAddImagesToAlbumHandler(conf, identityRepo, imageRepo, albumEditLimiter))
 	rootRouter.Handle(apiRemoveImagesFromAlbumPath, makeAPIRemoveImagesFromAlbumHandler(conf, identityRepo, imageRepo, albumEditLimiter))

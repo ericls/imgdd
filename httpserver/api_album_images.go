@@ -185,8 +185,9 @@ func checkExactJSONFields(decoder *json.Decoder, t reflect.Type) error {
 }
 
 // apiKeyRequest runs the checks shared by the calls that need an API key:
-// POST, the key itself, and the per-user rate limit. It returns the caller,
-// or nil after writing an error response; unauthorized ends the 401 message.
+// POST, the key itself and its scope, and the per-user rate limit. It returns
+// the caller and their key, or nils after writing an error response;
+// unauthorized ends the 401 message.
 func apiKeyRequest(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -194,11 +195,11 @@ func apiKeyRequest(
 	limiter *ratelimit.RateLimiter,
 	intention string,
 	unauthorized string,
-) *domainmodels.OrganizationUser {
+) (*domainmodels.OrganizationUser, *domainmodels.APIKey) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
 		writeAPIError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Use POST")
-		return nil
+		return nil, nil
 	}
 	orgUser, key, err := authenticateAPIRequest(r, identityRepo)
 	if err != nil || orgUser == nil {
@@ -208,17 +209,17 @@ func apiKeyRequest(
 			message = invalidAPIKeyMessage
 		}
 		writeAPIError(w, http.StatusUnauthorized, "invalid_api_key", message)
-		return nil
+		return nil, nil
 	}
 	if !key.Scope.Allows(intention) {
 		writeInsufficientScope(w, intention)
-		return nil
+		return nil, nil
 	}
 	if limiter.IsRateLimited(orgUser.Id) {
 		writeAPIError(w, http.StatusTooManyRequests, "rate_limited", "Rate limited")
-		return nil
+		return nil, nil
 	}
-	return orgUser
+	return orgUser, key
 }
 
 // albumEditRequest runs the checks shared by the calls that change an
@@ -233,7 +234,7 @@ func albumEditRequest(
 	dest any,
 	shape string,
 ) *domainmodels.OrganizationUser {
-	orgUser := apiKeyRequest(w, r, identityRepo, limiter, intention, "to change albums")
+	orgUser, _ := apiKeyRequest(w, r, identityRepo, limiter, intention, "to change albums")
 	if orgUser == nil {
 		return nil
 	}

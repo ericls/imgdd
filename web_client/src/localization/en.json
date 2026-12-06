@@ -282,7 +282,7 @@
         "never": "Never",
         "imageExpiresInLabel": "Images expire",
         "keepImages": "Keep images",
-        "agentHint": "For an AI agent or another place a key could leak, choose upload only, a key expiry and an image expiry. Upload-only keys can upload images and create albums, but not list or change them.",
+        "agentHint": "For an AI agent or another place a key could leak, choose upload only, a key expiry and an image expiry. Upload-only keys can upload images and create albums, and upload only into albums they created. They cannot list albums or change them.",
         "expired": "Expired",
         "expiresAt": "Expires {{time}}",
         "imagesExpireAfter": "Images expire after {{duration}}",

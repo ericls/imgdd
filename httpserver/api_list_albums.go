@@ -81,7 +81,7 @@ func makeAPIListAlbumsHandler(
 	limiter *ratelimit.RateLimiter,
 ) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		orgUser := apiKeyRequest(w, r, identityRepo, limiter, apiListAlbumsIntention, "to list albums")
+		orgUser, _ := apiKeyRequest(w, r, identityRepo, limiter, apiListAlbumsIntention, "to list albums")
 		if orgUser == nil {
 			return
 		}

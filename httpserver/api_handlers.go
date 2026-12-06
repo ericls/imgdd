@@ -156,9 +156,11 @@ func albumPageURL(r *http.Request, webUIHost string, albumIdentifier string) str
 
 // resolveUploadAlbum reads the optional album form field. It returns the
 // album the images should be added to, nil when the field is absent, or an
-// error. Only the album's owner may add to it; to everyone else, including
+// error. Only the album's owner may add to it, and with an upload-only key
+// only if the album was created with that key (see
+// domainmodels.Album.CanBeUploadedToWith); to everyone else, including
 // anonymous callers, the album does not exist.
-func resolveUploadAlbum(values []string, orgUser *domainmodels.OrganizationUser, imageRepo image.ImageRepo) (*domainmodels.Album, *uploadError) {
+func resolveUploadAlbum(values []string, orgUser *domainmodels.OrganizationUser, key *domainmodels.APIKey, imageRepo image.ImageRepo) (*domainmodels.Album, *uploadError) {
 	if len(values) == 0 {
 		return nil, nil
 	}
@@ -175,7 +177,7 @@ func resolveUploadAlbum(values []string, orgUser *domainmodels.OrganizationUser,
 		httpLogger.Error().Err(err).Msg("Unable to get album")
 		return nil, internalUploadError()
 	}
-	if album == nil {
+	if album == nil || !album.CanBeUploadedToWith(orgUser, key) {
 		return nil, newUploadError(http.StatusNotFound, "album_not_found", "Album not found")
 	}
 	return album, nil
@@ -285,7 +287,9 @@ func writeInsufficientScope(w http.ResponseWriter, intention string) {
 //   - "caption": one caption for every image, or one per image in order.
 //
 // Authentication is optional; without an API key the upload is anonymous and
-// subject to guest limits and rate limiting.
+// subject to guest limits and rate limiting per IP (limiter). Uploads with a
+// key are rate limited per user (keyLimiter), so a leaked key cannot upload
+// without limit.
 //
 // Response: {"results": [...]} with one entry per file, in request order, each
 // holding either "image" or "error". The status is 200 when at least one image
@@ -296,6 +300,7 @@ func makeAPICreateImagesHandler(
 	storageDefRepo storage.StorageDefRepo,
 	imageRepo image.ImageRepo,
 	limiter *ratelimit.RateLimiter,
+	keyLimiter *ratelimit.RateLimiter,
 ) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -362,14 +367,23 @@ func makeAPICreateImagesHandler(
 			))
 			return
 		}
-		// Without expires_in, the key's default applies, so images uploaded
-		// with a key meant for throwaway screenshots clean themselves up.
-		if expiresAt == nil && key != nil && key.ImageExpiresInSeconds != nil {
-			defaultExpiresAt := now.Add(time.Duration(*key.ImageExpiresInSeconds) * time.Second).UTC()
-			expiresAt = &defaultExpiresAt
+		// A key's image expiry is both the default and the limit, so images
+		// uploaded with a key meant for throwaway screenshots clean
+		// themselves up even if the key leaks.
+		if key != nil && key.ImageExpiresInSeconds != nil {
+			keyExpiresAt := now.Add(time.Duration(*key.ImageExpiresInSeconds) * time.Second).UTC()
+			if expiresAt == nil {
+				expiresAt = &keyExpiresAt
+			} else if expiresAt.After(keyExpiresAt) {
+				writeAPIError(w, http.StatusBadRequest, "invalid_expires_in", fmt.Sprintf(
+					"This API key's images expire within %d seconds; expires_in cannot be longer",
+					*key.ImageExpiresInSeconds,
+				))
+				return
+			}
 		}
 
-		album, albumErr := resolveUploadAlbum(r.MultipartForm.Value["album"], orgUser, imageRepo)
+		album, albumErr := resolveUploadAlbum(r.MultipartForm.Value["album"], orgUser, key, imageRepo)
 		if albumErr != nil {
 			writeAPIError(w, albumErr.Status, albumErr.Code, albumErr.Message)
 			return
@@ -404,7 +418,13 @@ func makeAPICreateImagesHandler(
 		for i, fh := range fileHeaders {
 			results[i].Filename = fh.Filename
 			opts.Caption = captions[i]
-			uploaded, uploadErr := createUploadedImage(r, conf, orgUser, fh, storageDefRepo, imageRepo, limiter, opts)
+			var uploaded *uploadedImage
+			var uploadErr *uploadError
+			if orgUser != nil && keyLimiter.IsRateLimited(orgUser.Id) {
+				uploadErr = newUploadError(http.StatusTooManyRequests, "rate_limited", "Rate limited")
+			} else {
+				uploaded, uploadErr = createUploadedImage(r, conf, orgUser, fh, storageDefRepo, imageRepo, limiter, opts)
+			}
 			if uploadErr != nil {
 				results[i].Error = &apiError{Code: uploadErr.Code, Message: uploadErr.Message}
 				if status == 0 {
@@ -520,7 +540,7 @@ func makeAPICreateAlbumHandler(
 	limiter *ratelimit.RateLimiter,
 ) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		orgUser := apiKeyRequest(w, r, identityRepo, limiter, apiCreateAlbumIntention, "to create albums")
+		orgUser, key := apiKeyRequest(w, r, identityRepo, limiter, apiCreateAlbumIntention, "to create albums")
 		if orgUser == nil {
 			return
 		}
@@ -537,7 +557,8 @@ func makeAPICreateAlbumHandler(
 			))
 			return
 		}
-		album, err := imageRepo.CreateAlbum(title, orgUser.Id)
+		// Recording the key lets an upload-only key upload into the album.
+		album, err := imageRepo.CreateAlbumWithAPIKey(title, orgUser.Id, key.Id)
 		if err != nil {
 			httpLogger.Error().Err(err).Msg("Unable to create album")
 			writeAPIError(w, http.StatusInternalServerError, "internal_error", "Internal error")

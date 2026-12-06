@@ -12,9 +12,10 @@ const (
 	// APIKeyScopeFull allows every API intention.
 	APIKeyScopeFull APIKeyScope = "full"
 	// APIKeyScopeUpload allows only uploading: creating images and albums,
-	// and uploading into albums whose id the caller already has. It cannot
-	// list albums, so a leaked key does not reveal the owner's album links,
-	// and it cannot change existing albums.
+	// and uploading into albums created with the same key (see
+	// Album.CanBeUploadedToWith). It cannot list albums, so a leaked key does
+	// not reveal the owner's album links, and it cannot add to or change any
+	// other album.
 	APIKeyScopeUpload APIKeyScope = "upload"
 )
 

@@ -101,7 +101,7 @@ func TestAPIAlbums(t *testing.T) {
 			req.Header.Set("Authorization", "Bearer "+secret)
 		}
 		res := httptest.NewRecorder()
-		httpserver.MakeAPICreateImagesHandler(conf, identityRepo, storageDefRepo, imageRepo, ratelimit.NewRateLimiter(100, 100)).ServeHTTP(res, req)
+		httpserver.MakeAPICreateImagesHandler(conf, identityRepo, storageDefRepo, imageRepo, ratelimit.NewRateLimiter(100, 100), ratelimit.NewRateLimiter(100, 100)).ServeHTTP(res, req)
 		return res
 	}
 
@@ -146,7 +146,7 @@ func TestAPIAlbums(t *testing.T) {
 		req.Header.Set("Authorization", "Bearer "+ownerSecret)
 		req.Header.Set("X-Forwarded-Proto", "https")
 		res = httptest.NewRecorder()
-		httpserver.MakeAPICreateImagesHandler(&webUIConf, identityRepo, storageDefRepo, imageRepo, ratelimit.NewRateLimiter(100, 100)).ServeHTTP(res, req)
+		httpserver.MakeAPICreateImagesHandler(&webUIConf, identityRepo, storageDefRepo, imageRepo, ratelimit.NewRateLimiter(100, 100), ratelimit.NewRateLimiter(100, 100)).ServeHTTP(res, req)
 		require.Equal(t, http.StatusOK, res.Code, res.Body.String())
 		got := decodeCreateImages(t, res).Results[0].Image
 		require.NotNil(t, got)
@@ -341,7 +341,7 @@ func TestAPIAlbums(t *testing.T) {
 			req.URL.RawQuery = query
 			req.Header.Set("Authorization", "Bearer "+ownerSecret)
 			res := httptest.NewRecorder()
-			httpserver.MakeAPICreateImagesHandler(conf, identityRepo, storageDefRepo, imageRepo, ratelimit.NewRateLimiter(100, 100)).ServeHTTP(res, req)
+			httpserver.MakeAPICreateImagesHandler(conf, identityRepo, storageDefRepo, imageRepo, ratelimit.NewRateLimiter(100, 100), ratelimit.NewRateLimiter(100, 100)).ServeHTTP(res, req)
 			require.Equal(t, http.StatusBadRequest, res.Code, query)
 			require.Equal(t, "invalid_request", decodeCreateImages(t, res).Error.Code, query)
 		}
