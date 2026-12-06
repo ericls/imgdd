@@ -246,6 +246,45 @@ func TestAlbumRepo(t *testing.T) {
 		require.Equal(t, before, after)
 	})
 
+	t.Run("a rolled back upload's file can be deleted", func(t *testing.T) {
+		album := newAlbum("rollback")
+		storageDef, err := storage.NewDBStorageDefRepo(conn).CreateStorageDefinition("fs", `{"mediaRoot":"/nonexistent"}`, "album-rollback", true, 1)
+		require.NoError(t, err)
+		newUpload := func() *dm.Image {
+			id := uuid.New().String()
+			return &dm.Image{Identifier: id, Name: id + ".png", MIMEType: "image/png", CreatedById: owner.Id}
+		}
+		stored := map[string]bool{}
+		save := func(_ utils.SeekerReader, filename string, _ string) error {
+			stored[filename] = true
+			return nil
+		}
+		remove := func(filename string) error {
+			delete(stored, filename)
+			return nil
+		}
+
+		// The album step fails after the file was stored: the transaction
+		// rolls back, and the file is deleted.
+		saves := image.NewSaveTracker(save, remove)
+		_, err = imageRepo.CreateAndSaveUploadedImageInAlbum(newUpload(), "image/png", []byte("png"), storageDef.Id, saves.Save, uuid.New().String(), "")
+		require.ErrorIs(t, err, image.ErrAlbumNotFound)
+		require.Len(t, stored, 1)
+		deleted, err := saves.DeleteSavedAfter(err)
+		require.NoError(t, err)
+		require.True(t, deleted)
+		require.Empty(t, stored)
+
+		// A successful upload keeps its file.
+		saves = image.NewSaveTracker(save, remove)
+		result, err := imageRepo.CreateAndSaveUploadedImageInAlbum(newUpload(), "image/png", []byte("png"), storageDef.Id, saves.Save, album.Id, "")
+		require.NoError(t, err)
+		deleted, err = saves.DeleteSavedAfter(err)
+		require.NoError(t, err)
+		require.False(t, deleted)
+		require.Equal(t, map[string]bool{result.FileIdentifier: true}, stored)
+	})
+
 	t.Run("list album images", func(t *testing.T) {
 		album := newAlbum("listing")
 		otherAlbum := newAlbum("other")

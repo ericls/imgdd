@@ -306,7 +306,16 @@ func (r *mutationResolver) ApplyWatermark(ctx context.Context, input model.Apply
 		NominalByteSize: int32(len(result.Bytes)),
 	}
 
-	storedImage, err := txImageRepo.CreateAndSaveUploadedImage(&newImage, result.MIMEType, result.Bytes, storageDef.Id, storageInstance.Save)
+	saves := image.NewSaveTracker(storageInstance.Save, storageInstance.Delete)
+	// Until the commit is tried, every return rolls the transaction back,
+	// so the stored file has to go too.
+	rolledBack := true
+	defer func() {
+		if rolledBack {
+			deleteSavedAfterRollback(saves)
+		}
+	}()
+	storedImage, err := txImageRepo.CreateAndSaveUploadedImage(&newImage, result.MIMEType, result.Bytes, storageDef.Id, saves.Save)
 	if err != nil {
 		return nil, fmt.Errorf("failed to save result image: %w", err)
 	}
@@ -319,6 +328,8 @@ func (r *mutationResolver) ApplyWatermark(ctx context.Context, input model.Apply
 		return nil, fmt.Errorf("failed to create overlay relationship: %w", err)
 	}
 
+	// A failed commit may still have committed, so the file is kept then.
+	rolledBack = false
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("failed to commit transaction: %w", err)
 	}
@@ -431,7 +442,16 @@ func (r *mutationResolver) ApplyBlur(ctx context.Context, input model.ApplyBlurI
 		NominalByteSize: int32(len(result.Bytes)),
 	}
 
-	storedImage, err := txImageRepo.CreateAndSaveUploadedImage(&newImage, result.MIMEType, result.Bytes, storageDef.Id, storageInstance.Save)
+	saves := image.NewSaveTracker(storageInstance.Save, storageInstance.Delete)
+	// Until the commit is tried, every return rolls the transaction back,
+	// so the stored file has to go too.
+	rolledBack := true
+	defer func() {
+		if rolledBack {
+			deleteSavedAfterRollback(saves)
+		}
+	}()
+	storedImage, err := txImageRepo.CreateAndSaveUploadedImage(&newImage, result.MIMEType, result.Bytes, storageDef.Id, saves.Save)
 	if err != nil {
 		return nil, fmt.Errorf("failed to save result image: %w", err)
 	}
@@ -441,6 +461,8 @@ func (r *mutationResolver) ApplyBlur(ctx context.Context, input model.ApplyBlurI
 		return nil, fmt.Errorf("failed to create base relationship: %w", err)
 	}
 
+	// A failed commit may still have committed, so the file is kept then.
+	rolledBack = false
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("failed to commit transaction: %w", err)
 	}

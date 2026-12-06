@@ -188,10 +188,16 @@ func createUploadedImage(
 		ExpiresAt:       opts.ExpiresAt,
 	}
 	var storedImage *domainmodels.StoredImage
+	// The file is stored before the transaction commits; if it rolls back,
+	// nothing else would ever delete the file.
+	saves := image.NewSaveTracker(storageInstance.Save, storageInstance.Delete)
 	if opts.AlbumId != "" {
-		storedImage, err = imageRepo.CreateAndSaveUploadedImageInAlbum(&img, detectedMimeType, exifRemovedBytes, storageDef.Id, storageInstance.Save, opts.AlbumId, opts.Caption)
+		storedImage, err = imageRepo.CreateAndSaveUploadedImageInAlbum(&img, detectedMimeType, exifRemovedBytes, storageDef.Id, saves.Save, opts.AlbumId, opts.Caption)
 	} else {
-		storedImage, err = imageRepo.CreateAndSaveUploadedImage(&img, detectedMimeType, exifRemovedBytes, storageDef.Id, storageInstance.Save)
+		storedImage, err = imageRepo.CreateAndSaveUploadedImage(&img, detectedMimeType, exifRemovedBytes, storageDef.Id, saves.Save)
+	}
+	if err != nil {
+		deleteSavedAfterFailedUpload(saves, err)
 	}
 	if errors.Is(err, image.ErrAlbumNotFound) {
 		// Deleted after the request looked it up.
@@ -219,4 +225,16 @@ func createUploadedImage(
 		ExpiresAt:  storedImage.Image.ExpiresAt,
 		Caption:    opts.Caption,
 	}, nil
+}
+
+// deleteSavedAfterFailedUpload deletes the files an upload stored before its
+// transaction failed, and logs what it could not delete.
+func deleteSavedAfterFailedUpload(saves *image.SaveTracker, txErr error) {
+	saved := saves.Saved()
+	deleted, err := saves.DeleteSavedAfter(txErr)
+	if err != nil {
+		httpLogger.Error().Err(err).Strs("files", saved).Msg("Unable to delete files stored by a failed upload")
+	} else if !deleted && len(saved) > 0 {
+		httpLogger.Warn().Strs("files", saved).Msg("Commit failed after storing an upload; keeping its files, since it may have committed")
+	}
 }
