@@ -75,6 +75,7 @@ type createImagesResponse struct {
 			PageURL   string
 			Caption   *string
 			AlbumURL  *string
+			Parent    *string
 		}
 		Error *struct {
 			Code    string

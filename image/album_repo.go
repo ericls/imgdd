@@ -266,7 +266,18 @@ func (repo *DBImageRepo) RemoveImagesFromAlbum(albumId string, imageIds []string
 // CreateAndSaveUploadedImageInAlbum stores a new upload and adds it to an
 // album in one transaction, so an upload never ends up outside the album it
 // was meant for.
-func (repo *DBImageRepo) CreateAndSaveUploadedImageInAlbum(image *dm.Image, mimeType string, fileBytes []byte, storageDefinitionId string, saveFn SaveFunc, albumId string, caption string) (*dm.StoredImage, error) {
+// beforeImageId, when not "", links the new image as the "after" of that
+// image (RelationshipTypeBefore); the caller checks it is a live image in
+// the album (see LiveAlbumImageIds).
+func (repo *DBImageRepo) CreateAndSaveUploadedImageInAlbum(image *dm.Image, mimeType string, fileBytes []byte, storageDefinitionId string, saveFn SaveFunc, albumId string, caption string, beforeImageId string) (*dm.StoredImage, error) {
+	var beforeId uuid.UUID
+	if beforeImageId != "" {
+		parsed, err := uuid.Parse(beforeImageId)
+		if err != nil {
+			return nil, err
+		}
+		beforeId = parsed
+	}
 	return db.RunInTransaction(repo, func(txRepo *DBImageRepo) (*dm.StoredImage, error) {
 		storedImage, err := txRepo.CreateAndSaveUploadedImage(image, mimeType, fileBytes, storageDefinitionId, saveFn)
 		if err != nil {
@@ -276,8 +287,104 @@ func (repo *DBImageRepo) CreateAndSaveUploadedImageInAlbum(image *dm.Image, mime
 		if _, err := txRepo.AddImagesToAlbum(albumId, []dm.AlbumImageEntry{entry}, image.CreatedById); err != nil {
 			return nil, err
 		}
+		if beforeImageId != "" {
+			// A new image has no children, so this cannot form a cycle.
+			stmt := ImageParentTable.INSERT(
+				ImageParentTable.ImageID,
+				ImageParentTable.ParentImageID,
+				ImageParentTable.RelationshipType,
+			).VALUES(
+				UUID(uuid.MustParse(storedImage.Image.Id)),
+				UUID(beforeId),
+				RelationshipTypeBefore,
+			)
+			if _, err := stmt.Exec(txRepo.DB); err != nil {
+				return nil, err
+			}
+		}
 		return storedImage, nil
 	})
+}
+
+// LiveAlbumImageIds returns which of imageIds are live (not deleted or
+// expired) images in the album. Ids that are not UUIDs are not.
+func (repo *DBImageRepo) LiveAlbumImageIds(albumId string, imageIds []string) (map[string]bool, error) {
+	result := make(map[string]bool, len(imageIds))
+	parsedAlbumId, err := uuid.Parse(albumId)
+	if err != nil {
+		return result, nil
+	}
+	ids := make([]Expression, 0, len(imageIds))
+	for _, id := range imageIds {
+		if parsed, err := uuid.Parse(id); err == nil {
+			ids = append(ids, UUID(parsed))
+		}
+	}
+	if len(ids) == 0 {
+		return result, nil
+	}
+	stmt := SELECT(AlbumImageTable.AlbumID, AlbumImageTable.ImageID).
+		FROM(AlbumImageTable.INNER_JOIN(ImageTable, ImageTable.ID.EQ(AlbumImageTable.ImageID))).
+		WHERE(
+			AlbumImageTable.AlbumID.EQ(UUID(parsedAlbumId)).
+				AND(AlbumImageTable.ImageID.IN(ids...)).
+				AND(ImageTable.DeletedAt.IS_NULL()).
+				AND(ImageTable.ExpiresAt.IS_NULL().OR(ImageTable.ExpiresAt.GT(NOW()))),
+		)
+	dest := []model.AlbumImageTable{}
+	if err := stmt.Query(repo.DB, &dest); err != nil && !errors.Is(err, qrm.ErrNoRows) {
+		return nil, err
+	}
+	for _, row := range dest {
+		// Keyed by the canonical form, as image ids are everywhere else.
+		result[row.ImageID.String()] = true
+	}
+	return result, nil
+}
+
+// attachBeforeNumbers sets BeforeNumber on the album's images: the number
+// in the album of the live image each is the "after" of. A link to an image
+// outside the album, or no longer live, is left out, so an album page never
+// shows anything but its own images.
+func (repo *DBImageRepo) attachBeforeNumbers(albumId uuid.UUID, images []*dm.AlbumImage) error {
+	if len(images) == 0 {
+		return nil
+	}
+	ids := make([]Expression, len(images))
+	for i, img := range images {
+		ids[i] = UUID(uuid.MustParse(img.Image.Id))
+	}
+	beforeImage := ImageTable.AS("before_image")
+	stmt := SELECT(ImageParentTable.ID, ImageParentTable.ImageID, AlbumImageTable.AlbumID, AlbumImageTable.ImageID, AlbumImageTable.Number).
+		FROM(ImageParentTable.
+			INNER_JOIN(AlbumImageTable, AlbumImageTable.ImageID.EQ(ImageParentTable.ParentImageID).
+				AND(AlbumImageTable.AlbumID.EQ(UUID(albumId)))).
+			INNER_JOIN(beforeImage, beforeImage.ID.EQ(ImageParentTable.ParentImageID))).
+		WHERE(
+			ImageParentTable.ImageID.IN(ids...).
+				AND(ImageParentTable.RelationshipType.EQ(String(RelationshipTypeBefore))).
+				AND(beforeImage.DeletedAt.IS_NULL()).
+				AND(beforeImage.ExpiresAt.IS_NULL().OR(beforeImage.ExpiresAt.GT(NOW()))),
+		).
+		ORDER_BY(AlbumImageTable.Number.ASC())
+	dest := []struct {
+		ImageParentTable model.ImageParentTable
+		AlbumImageTable  model.AlbumImageTable
+	}{}
+	if err := stmt.Query(repo.DB, &dest); err != nil && !errors.Is(err, qrm.ErrNoRows) {
+		return err
+	}
+	before := make(map[string]int, len(dest))
+	for _, row := range dest {
+		id := row.ImageParentTable.ImageID.String()
+		if _, seen := before[id]; !seen {
+			before[id] = int(row.AlbumImageTable.Number)
+		}
+	}
+	for _, img := range images {
+		img.BeforeNumber = before[img.Image.Id]
+	}
+	return nil
 }
 
 type albumImageRow struct {
@@ -321,6 +428,9 @@ func (repo *DBImageRepo) ListAlbumImages(albumId string, limit int) ([]*dm.Album
 	if limit > 0 {
 		slices.Reverse(images)
 	}
+	if err := repo.attachBeforeNumbers(parsed, images); err != nil {
+		return nil, 0, err
+	}
 	count := 0
 	if len(dest) > 0 {
 		count = int(dest[0].Total)
@@ -360,7 +470,11 @@ func (repo *DBImageRepo) ListAlbumImagesAfter(albumId string, afterNumber int, l
 	if more {
 		dest = dest[:limit]
 	}
-	return albumImagesFromRows(dest), more, nil
+	images := albumImagesFromRows(dest)
+	if err := repo.attachBeforeNumbers(parsed, images); err != nil {
+		return nil, false, err
+	}
+	return images, more, nil
 }
 
 func albumImagesFromRows(rows []albumImageRow) []*dm.AlbumImage {

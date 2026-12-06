@@ -33,6 +33,7 @@ const _PublicAlbumImageFields = gql(`
     caption
     addedAt
     number
+    beforeNumber
     image {
       id
       url
@@ -98,6 +99,11 @@ export function AlbumPage() {
   const album = data?.publicAlbum;
   const images = album?.images;
   const shownCount = images?.length ?? 0;
+  // Images by number, to show each "after" image next to its before image.
+  const byNumber = React.useMemo(
+    () => new Map((images ?? []).map((item) => [item.number, item])),
+    [images],
+  );
 
   // Poll for images added since the last one shown, and add them to the
   // album in the cache. Each poll reads the list from the cache, so it
@@ -249,7 +255,15 @@ export function AlbumPage() {
       ) : (
         <ol className="space-y-6">
           {images?.map((item) => (
-            <AlbumImage key={item.image.id} item={item} />
+            <AlbumImage
+              key={item.image.id}
+              item={item}
+              before={
+                item.beforeNumber != null
+                  ? byNumber.get(item.beforeNumber)
+                  : undefined
+              }
+            />
           ))}
         </ol>
       )}
@@ -270,7 +284,41 @@ export function AlbumPage() {
   );
 }
 
-function AlbumImage({ item }: { item: PublicAlbumImageFieldsFragment }) {
+const IMAGE_CLASS =
+  "mx-auto block h-auto max-w-full rounded ring-1 ring-neutral-200 dark:ring-neutral-700";
+
+function AlbumPicture({
+  image,
+  alt,
+}: {
+  image: PublicAlbumImageFieldsFragment["image"];
+  alt: string;
+}) {
+  const url = absoluteURL(image.url);
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer">
+      <img
+        src={url}
+        alt={alt}
+        loading="lazy"
+        width={image.nominalWidth}
+        height={image.nominalHeight}
+        className={IMAGE_CLASS}
+      />
+    </a>
+  );
+}
+
+// An "after" image is shown next to its before image, which also keeps its
+// own place in the album. The before image is found among the images
+// listed; when it is not listed (a truncated album), the image shows alone.
+function AlbumImage({
+  item,
+  before,
+}: {
+  item: PublicAlbumImageFieldsFragment;
+  before?: PublicAlbumImageFieldsFragment;
+}) {
   const { t } = useTranslation();
   const { image, caption, addedAt } = item;
   const url = absoluteURL(image.url);
@@ -307,16 +355,36 @@ function AlbumImage({ item }: { item: PublicAlbumImageFieldsFragment }) {
           {added}
         </time>
       </div>
-      <a href={url} target="_blank" rel="noopener noreferrer">
-        <img
-          src={url}
-          alt={caption || image.name}
-          loading="lazy"
-          width={image.nominalWidth}
-          height={image.nominalHeight}
-          className="mx-auto block h-auto max-w-full rounded ring-1 ring-neutral-200 dark:ring-neutral-700"
-        />
-      </a>
+      {before ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <figure className="min-w-0">
+            <figcaption
+              className={classNames("mb-1 text-sm", SECONDARY_TEXT_COLOR_DIM)}
+            >
+              <a
+                href={`#album-image-${before.image.id}`}
+                className={LINK_COLOR}
+              >
+                {t("album.before", { number: before.number })}
+              </a>
+            </figcaption>
+            <AlbumPicture
+              image={before.image}
+              alt={before.caption || before.image.name}
+            />
+          </figure>
+          <figure className="min-w-0">
+            <figcaption
+              className={classNames("mb-1 text-sm", SECONDARY_TEXT_COLOR_DIM)}
+            >
+              {t("album.after", { number: item.number })}
+            </figcaption>
+            <AlbumPicture image={image} alt={caption || image.name} />
+          </figure>
+        </div>
+      ) : (
+        <AlbumPicture image={image} alt={caption || image.name} />
+      )}
       <div className="mt-2 flex gap-4 text-sm">
         <a
           href={url}

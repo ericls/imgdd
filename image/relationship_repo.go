@@ -17,7 +17,16 @@ import (
 const (
 	RelationshipTypeBase    = "base"
 	RelationshipTypeOverlay = "overlay"
+	// RelationshipTypeBefore links a screenshot to the earlier one it is
+	// the "after" of, e.g. before and after a fix. Unlike base and overlay
+	// it is not an edit: the image was uploaded, not derived from its
+	// parent, so it does not keep either image from being deleted.
+	RelationshipTypeBefore = "before"
 )
+
+// editRelationshipTypes are the relationships made by editing an image,
+// which keep the images involved from being deleted.
+var editRelationshipTypes = []string{RelationshipTypeBase, RelationshipTypeOverlay}
 
 type ImageRelationship struct {
 	Id               string
@@ -31,6 +40,8 @@ type ImageRelationshipRepo interface {
 	GetParentsByImageId(imageId string) ([]ImageRelationship, error)
 	GetParentsByImageIds(imageIds []string) (map[string][]ImageRelationship, error)
 	GetChildrenByImageId(imageId string) ([]ImageRelationship, error)
+	// HasRelationships reports whether the image is part of an edit (as
+	// the edited image or what it was made from). Before links don't count.
 	HasRelationships(imageId string) (bool, error)
 	// GetDescendantIds returns all transitive children of the given image (not including itself).
 	GetDescendantIds(imageId string) ([]string, error)
@@ -197,7 +208,8 @@ func (repo *DBImageRelationshipRepo) HasRelationships(imageId string) (bool, err
 	).FROM(
 		ImageParentTable,
 	).WHERE(
-		ImageParentTable.ImageID.EQ(id).OR(ImageParentTable.ParentImageID.EQ(id)),
+		ImageParentTable.ImageID.EQ(id).OR(ImageParentTable.ParentImageID.EQ(id)).
+			AND(ImageParentTable.RelationshipType.IN(stringExpressions(editRelationshipTypes)...)),
 	).LIMIT(1)
 
 	var dest []model.ImageParentTable
@@ -300,6 +312,14 @@ func (repo *DBImageRelationshipRepo) queryExists(query string, args ...interface
 	}
 	defer rows.Close()
 	return rows.Next(), rows.Err()
+}
+
+func stringExpressions(values []string) []Expression {
+	exprs := make([]Expression, len(values))
+	for i, v := range values {
+		exprs[i] = String(v)
+	}
+	return exprs
 }
 
 func mapRelationships(rows []model.ImageParentTable) []ImageRelationship {

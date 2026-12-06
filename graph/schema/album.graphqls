@@ -43,6 +43,12 @@ type PublicAlbumImage {
   image leaves a gap rather than renumbering the images after it.
   """
   number: Int!
+  """
+  The number in this album of the image this one is the "after" of, as linked by the uploader (the
+  createImages parent field), for showing the two side by side. Null when there is none, or when
+  that image is no longer a live image in this album: the link never points outside the album.
+  """
+  beforeNumber: Int
 }
 
 extend type Query {

@@ -54,6 +54,8 @@ curl -s -H "Authorization: Bearer $IMGDD_API_KEY" \
   "$IMGDD_URL/api/v1/createImages"
 ```
 
+For a before/after pair, upload the "after" screenshot with `--form-string "parent=<id of the before image>"`; the album page shows the two side by side.
+
 To upload without a temporary file, pipe the image as the raw body: `screenshot-tool | curl -H "Content-Type: image/png" --data-binary @- --url-query "album=$ALBUM" …` (see the API docs).
 
 Anyone with an album's link can view it, but only the album's creator can add or remove images. Already-uploaded images can be added to more albums with `addImagesToAlbum`.

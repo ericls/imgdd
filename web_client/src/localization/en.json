@@ -171,6 +171,8 @@
       "truncated": "Only the latest {{count}} images are shown.",
       "newImages_one": "{{count}} new image",
       "newImages_other": "{{count}} new images",
+      "before": "Before · #{{number}}",
+      "after": "After · #{{number}}",
       "openFullSize": "Open full size",
       "details": "Details"
     },
