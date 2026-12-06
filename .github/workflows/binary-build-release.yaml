@@ -52,7 +52,7 @@ jobs:
       - name: Set Up Go
         uses: actions/setup-go@v6
         with:
-          go-version: "1.25.10"
+          go-version: "1.26.11"
 
       - name: Extract Git Metadata
         id: git

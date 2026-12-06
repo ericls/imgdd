@@ -33,12 +33,7 @@ export function isRussian() {
 }
 
 export type SupportedLanguage =
-  | "en"
-  | "zh_hans"
-  | "zh_hant"
-  | "th"
-  | "ko"
-  | "ru";
+  "en" | "zh_hans" | "zh_hant" | "th" | "ko" | "ru";
 
 const LANGUAGE_STORAGE_KEY = "imgdd.language";
 
