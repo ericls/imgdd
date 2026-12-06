@@ -14,7 +14,9 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/require"
@@ -61,17 +63,46 @@ func TestConfigFromEnv(t *testing.T) {
 }
 
 func TestUploadName(t *testing.T) {
+	png := uploadableTypes["image/png"]
 	for name, want := range map[string]string{
 		"shot.png":   "shot.png",
 		"SHOT.PNG":   "SHOT.PNG",
 		"shot":       "shot.png",
 		"shot.jpg":   "shot.png",
+		"shot.txt":   "shot.png",
 		"step.2.png": "step.2.png",
-		"v1.2":       "v1.png",
+		// ".2" is not an extension any type uses: keep it as part of the name.
+		"v1.2": "v1.2.png",
 	} {
-		require.Equal(t, want, uploadName(name, "image/png", ".png"), name)
+		require.Equal(t, want, uploadName(name, png), name)
 	}
-	require.Equal(t, "photo.jpeg", uploadName("photo.jpeg", "image/jpeg", ".jpg"))
+	jpeg := uploadableTypes["image/jpeg"]
+	require.Equal(t, "photo.jpeg", uploadName("photo.jpeg", jpeg))
+	require.Equal(t, "photo.JPG", uploadName("photo.JPG", jpeg))
+	// Extensions this machine may map to JPEG but imgdd's server does not
+	// know are replaced (or kept as part of the name where unknown here).
+	for _, name := range []string{"photo.jfif", "photo.jpe", "photo.pjpeg"} {
+		require.Regexp(t, `^photo(\.jfif|\.jpe|\.pjpeg)?\.jpg$`, uploadName(name, jpeg), name)
+	}
+}
+
+func TestResolvePath(t *testing.T) {
+	home, err := os.UserHomeDir()
+	require.NoError(t, err)
+	wd, err := os.Getwd()
+	require.NoError(t, err)
+	for path, want := range map[string]string{
+		"~":               home,
+		"~/Desktop/a.png": filepath.Join(home, "Desktop", "a.png"),
+		"/tmp/a.png":      "/tmp/a.png",
+		"shots/a.png":     filepath.Join(wd, "shots", "a.png"),
+		"~other/a.png":    filepath.Join(wd, "~other", "a.png"),
+		"./~/a.png":       filepath.Join(wd, "~", "a.png"),
+	} {
+		got, err := resolvePath(path)
+		require.NoError(t, err, path)
+		require.Equal(t, want, got, path)
+	}
 }
 
 func TestReadImageFile(t *testing.T) {
@@ -298,6 +329,11 @@ func TestTools(t *testing.T) {
 		require.Contains(t, text, "file_too_large")
 		res, _, text = callTool(t, session, "upload_screenshot", map[string]any{})
 		require.True(t, res.IsError, text)
+		before := api.count()
+		res, _, text = callTool(t, session, "upload_screenshot", map[string]any{"path": shot, "expires_in": -1})
+		require.True(t, res.IsError)
+		require.Contains(t, text, "expires_in must be a positive number")
+		require.Equal(t, before, api.count())
 	})
 
 	t.Run("files that are not images never leave the machine", func(t *testing.T) {
@@ -325,6 +361,77 @@ func TestToolsWithoutAPIKey(t *testing.T) {
 	require.False(t, res.IsError, text)
 	require.Equal(t, "IMG2", out["id"])
 	require.Empty(t, api.last(t).Authorization)
+
+	// An album needs a key; say so rather than pass on album_not_found.
+	before := api.count()
+	res, _, text = callTool(t, session, "upload_screenshot", map[string]any{"path": pngFile(t, t.TempDir(), "b.png"), "album": "ALBUM1"})
+	require.True(t, res.IsError)
+	require.Contains(t, text, "IMGDD_API_KEY")
+	require.Equal(t, before, api.count())
+}
+
+func TestUnexpectedResponses(t *testing.T) {
+	serve := func(handler http.HandlerFunc) *client {
+		t.Helper()
+		server := httptest.NewServer(handler)
+		t.Cleanup(server.Close)
+		base, _ := url.Parse(server.URL)
+		return newClient(&Config{BaseURL: base, APIKey: "k"})
+	}
+	shot := pngFile(t, t.TempDir(), "a.png")
+
+	// A proxy's JSON error is an error, not an album with no id.
+	c := serve(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = w.Write([]byte(`{"detail":"upstream unavailable"}`))
+	})
+	_, err := c.createAlbum(context.Background(), "x")
+	require.ErrorContains(t, err, "502")
+	_, err = c.uploadImage(context.Background(), shot, uploadOptions{})
+	require.ErrorContains(t, err, "502")
+
+	// So is a successful answer that is not an album.
+	c = serve(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	})
+	_, err = c.createAlbum(context.Background(), "x")
+	require.ErrorContains(t, err, "no album id or url")
+
+	// Redirects are refused, so the key is never resent elsewhere.
+	var redirected atomic.Bool
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		redirected.Store(true)
+	}))
+	defer target.Close()
+	c = serve(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL+r.URL.Path, http.StatusFound)
+	})
+	_, err = c.createAlbum(context.Background(), "x")
+	require.ErrorContains(t, err, "redirected the request to "+target.URL)
+	require.False(t, redirected.Load())
+
+	// Cancelling the tool call cancels the request.
+	release := make(chan struct{})
+	defer close(release)
+	c = serve(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, err := c.uploadImage(ctx, shot, uploadOptions{})
+		done <- err
+	}()
+	cancel()
+	select {
+	case err := <-done:
+		require.ErrorIs(t, err, context.Canceled)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the upload was not cancelled")
+	}
 }
 
 func TestNonJSONResponse(t *testing.T) {
@@ -334,6 +441,6 @@ func TestNonJSONResponse(t *testing.T) {
 	}))
 	defer server.Close()
 	base, _ := url.Parse(server.URL)
-	_, err := newClient(&Config{BaseURL: base, APIKey: "k"}).createAlbum("x")
+	_, err := newClient(&Config{BaseURL: base, APIKey: "k"}).createAlbum(context.Background(), "x")
 	require.ErrorContains(t, err, "is IMGDD_URL right?")
 }

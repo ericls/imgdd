@@ -10,6 +10,7 @@ package mcpserver
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -32,13 +33,16 @@ import (
 const maxFileBytes = 64 << 20
 
 // uploadableTypes are the image types imgdd accepts, as detected from a
-// file's content, with the extension a file of that type gets.
-var uploadableTypes = map[string]string{
-	"image/png":  ".png",
-	"image/jpeg": ".jpg",
-	"image/gif":  ".gif",
-	"image/webp": ".webp",
-	"image/bmp":  ".bmp",
+// file's content, with the extensions imgdd itself maps to that type. The
+// first is the one a file of that type gets when its name has none of them.
+// Only these are kept: the server decides a name's type from its own MIME
+// table, which may not know extensions this machine does, such as .jfif.
+var uploadableTypes = map[string][]string{
+	"image/png":  {".png"},
+	"image/jpeg": {".jpg", ".jpeg"},
+	"image/gif":  {".gif"},
+	"image/webp": {".webp"},
+	"image/bmp":  {".bmp"},
 }
 
 // Config is what the server needs to reach imgdd.
@@ -101,21 +105,40 @@ type client struct {
 }
 
 func newClient(config *Config) *client {
-	httpClient := config.HTTPClient
-	if httpClient == nil {
-		httpClient = &http.Client{Timeout: 2 * time.Minute}
+	httpClient := &http.Client{Timeout: 2 * time.Minute}
+	if config.HTTPClient != nil {
+		copied := *config.HTTPClient
+		httpClient = &copied
+	}
+	// Redirects are not followed: Go's client would resend the API key on a
+	// same-host redirect from https to http, and turn the POST into a GET.
+	httpClient.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		return fmt.Errorf("imgdd redirected the request to %s; set IMGDD_URL to the address it should use", req.URL.Redacted())
 	}
 	return &client{config: config, http: httpClient}
+}
+
+// statusError is a response with an unexpected status that carries no API
+// error.
+type statusError struct {
+	Status string
+}
+
+func (e *statusError) Error() string {
+	return fmt.Sprintf("imgdd answered %s; is IMGDD_URL right?", e.Status)
 }
 
 func (c *client) endpoint(intention string) string {
 	return c.config.BaseURL.JoinPath("api", "v1", intention).String()
 }
 
-// post sends body to an API intention and decodes a successful response
-// into dest, or returns the API's error.
-func (c *client) post(intention string, contentType string, body io.Reader, dest any) error {
-	req, err := http.NewRequest(http.MethodPost, c.endpoint(intention), body)
+// post sends body to an API intention and decodes the response into dest.
+// It returns the API's error when the response is one, and a *statusError
+// for any other response whose status is not 2xx, after still decoding it
+// into dest when it is JSON, since createImages reports a failed image in
+// its results with an error status.
+func (c *client) post(ctx context.Context, intention string, contentType string, body io.Reader, dest any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.endpoint(intention), body)
 	if err != nil {
 		return err
 	}
@@ -147,8 +170,12 @@ func (c *client) post(intention string, contentType string, body io.Reader, dest
 	if envelope.Error != nil {
 		return &apiError{Status: res.StatusCode, Code: envelope.Error.Code, Message: envelope.Error.Message}
 	}
-	if err := json.Unmarshal(data, dest); err != nil {
-		return fmt.Errorf("could not read imgdd's response: %w", err)
+	decodeErr := json.Unmarshal(data, dest)
+	if res.StatusCode < 200 || res.StatusCode > 299 {
+		return &statusError{Status: res.Status}
+	}
+	if decodeErr != nil {
+		return fmt.Errorf("could not read imgdd's response: %w", decodeErr)
 	}
 	return nil
 }
@@ -160,7 +187,7 @@ type Album struct {
 	Title string `json:"title"`
 }
 
-func (c *client) createAlbum(title string) (*Album, error) {
+func (c *client) createAlbum(ctx context.Context, title string) (*Album, error) {
 	if c.config.APIKey == "" {
 		return nil, errors.New("creating an album needs an API key: set IMGDD_API_KEY")
 	}
@@ -171,8 +198,11 @@ func (c *client) createAlbum(title string) (*Album, error) {
 	var out struct {
 		Album Album `json:"album"`
 	}
-	if err := c.post("createAlbum", "application/json", bytes.NewReader(body), &out); err != nil {
+	if err := c.post(ctx, "createAlbum", "application/json", bytes.NewReader(body), &out); err != nil {
 		return nil, err
+	}
+	if out.Album.ID == "" || out.Album.URL == "" {
+		return nil, errors.New("imgdd's answer has no album id or url; is IMGDD_URL right?")
 	}
 	return &out.Album, nil
 }
@@ -228,7 +258,7 @@ func readImageFile(path string) ([]byte, string, error) {
 		return nil, "", fmt.Errorf("%s is empty", path)
 	}
 	detected := http.DetectContentType(head[:n])
-	ext, ok := uploadableTypes[detected]
+	exts, ok := uploadableTypes[detected]
 	if !ok {
 		return nil, "", fmt.Errorf("%s is not a PNG, JPEG, GIF, WebP or BMP image (its content looks like %s); only images can be uploaded", path, detected)
 	}
@@ -236,21 +266,26 @@ func readImageFile(path string) ([]byte, string, error) {
 	if err != nil {
 		return nil, "", fmt.Errorf("cannot read %s: %w", path, err)
 	}
-	return append(head[:n], rest...), uploadName(filepath.Base(path), detected, ext), nil
+	return append(head[:n], rest...), uploadName(filepath.Base(path), exts), nil
 }
 
 // uploadName returns the name to upload a file as. imgdd requires a
-// multipart file name's extension to match the content, so a name with no
-// extension, or one for another type, gets the extension of its content.
-func uploadName(name string, detected string, ext string) string {
+// multipart file name's extension to match the content, so a name keeps its
+// extension only if it is one of exts, the extensions imgdd knows for the
+// content's type. Otherwise the first of exts replaces it, or is added when
+// the name has none.
+func uploadName(name string, exts []string) string {
 	current := filepath.Ext(name)
-	if current == "" {
-		return name + ext
+	for _, ext := range exts {
+		if strings.EqualFold(current, ext) {
+			return name
+		}
 	}
-	if strings.EqualFold(current, ext) || mimeTypeOf(current) == detected {
-		return name
+	if current == "" || mimeTypeOf(current) == "" {
+		// No extension, or a part of the name like "v1.2": keep it.
+		return name + exts[0]
 	}
-	return strings.TrimSuffix(name, current) + ext
+	return strings.TrimSuffix(name, current) + exts[0]
 }
 
 func mimeTypeOf(ext string) string {
@@ -258,7 +293,13 @@ func mimeTypeOf(ext string) string {
 	return mediaType
 }
 
-func (c *client) uploadImage(path string, opts uploadOptions) (*Image, error) {
+func (c *client) uploadImage(ctx context.Context, path string, opts uploadOptions) (*Image, error) {
+	if opts.Album != "" && c.config.APIKey == "" {
+		return nil, errors.New("uploading into an album needs an API key: set IMGDD_API_KEY")
+	}
+	if opts.ExpiresIn < 0 {
+		return nil, fmt.Errorf("expires_in must be a positive number of seconds, not %d", opts.ExpiresIn)
+	}
 	content, name, err := readImageFile(path)
 	if err != nil {
 		return nil, err
@@ -299,8 +340,14 @@ func (c *client) uploadImage(path string, opts uploadOptions) (*Image, error) {
 		} `json:"results"`
 	}
 	// A request-level failure (bad album, rate limit) comes back as an error
-	// envelope; a failed image as an error in its result.
-	if err := c.post("createImages", form.FormDataContentType(), &body, &out); err != nil {
+	// envelope; a failed image as an error in its result, with the status of
+	// that error.
+	err = c.post(ctx, "createImages", form.FormDataContentType(), &body, &out)
+	var statusErr *statusError
+	if errors.As(err, &statusErr) && len(out.Results) == 1 && out.Results[0].Error != nil {
+		err = nil
+	}
+	if err != nil {
 		return nil, err
 	}
 	if len(out.Results) != 1 {

@@ -33,10 +33,10 @@ type CreateAlbumOutput struct {
 
 // UploadScreenshotInput is upload_screenshot's input.
 type UploadScreenshotInput struct {
-	Path      string `json:"path" jsonschema:"Path to the image file: PNG, JPEG, GIF, WebP or BMP. Relative paths are resolved against the server's working directory."`
+	Path      string `json:"path" jsonschema:"Path to the image file: PNG, JPEG, GIF, WebP or BMP. Relative paths are resolved against the server's working directory, and ~ against the home directory."`
 	Album     string `json:"album,omitempty" jsonschema:"The id of an album from create_album, to show the screenshot on its page. Needs an API key."`
 	Caption   string `json:"caption,omitempty" jsonschema:"What the screenshot shows, displayed under it on the album page. Needs album. At most 2000 characters."`
-	ExpiresIn int    `json:"expires_in,omitempty" jsonschema:"Seconds until the image is deleted, from 60 to 31536000. Without it, the API key's image expiry applies, if it has one; otherwise the image is kept."`
+	ExpiresIn int    `json:"expires_in,omitempty" jsonschema:"Seconds until the image is deleted, from 60 to 31536000 (365 days). Without it, the API key's image expiry applies, if it has one; otherwise the image is kept."`
 }
 
 // UploadScreenshotOutput is upload_screenshot's output.
@@ -69,7 +69,7 @@ func NewServer(config *Config, version string) *mcp.Server {
 			"and updates live. Create one per task and give its url to the person you work for. Needs an API key.",
 		Annotations: &mcp.ToolAnnotations{OpenWorldHint: ptr(true)},
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in CreateAlbumInput) (*mcp.CallToolResult, CreateAlbumOutput, error) {
-		album, err := api.createAlbum(strings.TrimSpace(in.Title))
+		album, err := api.createAlbum(ctx, strings.TrimSpace(in.Title))
 		if err != nil {
 			return nil, CreateAlbumOutput{}, err
 		}
@@ -88,12 +88,11 @@ func NewServer(config *Config, version string) *mcp.Server {
 		if path == "" {
 			return nil, UploadScreenshotOutput{}, fmt.Errorf("path is required")
 		}
-		if !filepath.IsAbs(path) {
-			if wd, err := os.Getwd(); err == nil {
-				path = filepath.Join(wd, path)
-			}
+		path, err := resolvePath(path)
+		if err != nil {
+			return nil, UploadScreenshotOutput{}, err
 		}
-		image, err := api.uploadImage(path, uploadOptions{
+		image, err := api.uploadImage(ctx, path, uploadOptions{
 			Album:     strings.TrimSpace(in.Album),
 			Caption:   strings.TrimSpace(in.Caption),
 			ExpiresIn: in.ExpiresIn,
@@ -126,6 +125,26 @@ func NewServer(config *Config, version string) *mcp.Server {
 	})
 
 	return server
+}
+
+// resolvePath makes path absolute: "~" and "~/..." are in the home
+// directory, and other relative paths are in the working directory.
+func resolvePath(path string) (string, error) {
+	if path == "~" || strings.HasPrefix(path, "~/") || strings.HasPrefix(path, "~"+string(filepath.Separator)) {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("cannot find the home directory for %s: %w", path, err)
+		}
+		path = filepath.Join(home, path[1:])
+	}
+	if filepath.IsAbs(path) {
+		return path, nil
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return "", fmt.Errorf("cannot resolve %s: %w", path, err)
+	}
+	return filepath.Join(wd, path), nil
 }
 
 func textResult(text string) *mcp.CallToolResult {
