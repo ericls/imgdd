@@ -24,14 +24,17 @@ func TestAppHandlerKeepsAlbumLinksPrivate(t *testing.T) {
 		return res
 	}
 
-	album := serve("/albums/Q2xhdWRlQ29kZUFsYnVt")
-	require.Equal(t, "noindex, nofollow", album.Header().Get("X-Robots-Tag"))
-	require.Contains(t, album.Body.String(), `<meta name="robots" content="noindex, nofollow" />`)
-	require.Equal(t, "no-referrer", album.Header().Get("Referrer-Policy"))
-	require.Contains(t, album.Body.String(), "window.PRIVATE_LINK = true;")
-	require.Contains(t, album.Body.String(), `<meta name="referrer" content="no-referrer" />`)
-	// The album URL grants access, so it must not reach analytics.
-	require.NotContains(t, album.Body.String(), "G-TEST")
+	// The web client's router ignores case, so these all show the album.
+	for _, path := range []string{"/albums/Q2xhdWRlQ29kZUFsYnVt", "/Albums/Q2xhdWRlQ29kZUFsYnVt", "/ALBUMS/Q2xhdWRlQ29kZUFsYnVt"} {
+		album := serve(path)
+		require.Equal(t, "noindex, nofollow", album.Header().Get("X-Robots-Tag"), path)
+		require.Contains(t, album.Body.String(), `<meta name="robots" content="noindex, nofollow" />`, path)
+		require.Equal(t, "no-referrer", album.Header().Get("Referrer-Policy"), path)
+		require.Contains(t, album.Body.String(), "window.PRIVATE_LINK = true;", path)
+		require.Contains(t, album.Body.String(), `<meta name="referrer" content="no-referrer" />`, path)
+		// The album URL grants access, so it must not reach analytics.
+		require.NotContains(t, album.Body.String(), "G-TEST", path)
+	}
 
 	for _, path := range []string{"/", "/images/abc", "/albums"} {
 		page := serve(path)

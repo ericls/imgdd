@@ -105,8 +105,11 @@ const albumPathPrefix = "/albums/"
 // analytics off them; the operator's custom JS still runs, and is the
 // operator's responsibility (see CUSTOM_JS). window.PRIVATE_LINK tells it
 // which pages these are.
+//
+// The match ignores case because the web client's router does: /Albums/<id>
+// renders the same album page.
 func isPrivateLinkPage(path string) bool {
-	return strings.HasPrefix(path, albumPathPrefix)
+	return len(path) >= len(albumPathPrefix) && strings.EqualFold(path[:len(albumPathPrefix)], albumPathPrefix)
 }
 
 func makeAppHandler(
