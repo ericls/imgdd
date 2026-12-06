@@ -458,6 +458,7 @@ func TestAPIAlbums(t *testing.T) {
 			"duplicate images":               {ownerSecret, `{"album":"` + albumID + `","images":[{"id":"` + mine + `"},{"id":"` + mine + `"}]}`, http.StatusBadRequest, "invalid_images"},
 			"malformed image id":             {ownerSecret, `{"album":"` + albumID + `","images":[{"id":"nope"}]}`, http.StatusBadRequest, "invalid_images"},
 			"caption too long":               {ownerSecret, `{"album":"` + albumID + `","images":[{"id":"` + mine + `","caption":"` + strings.Repeat("a", 2001) + `"}]}`, http.StatusBadRequest, "invalid_caption"},
+			"caption with NUL":               {ownerSecret, `{"album":"` + albumID + `","images":[{"id":"` + mine + `","caption":"a\u0000b"}]}`, http.StatusBadRequest, "invalid_caption"},
 			"misspelled field":               {ownerSecret, `{"album":"` + albumID + `","image":[{"id":"` + mine + `"}]}`, http.StatusBadRequest, "invalid_request"},
 			"no album":                       {ownerSecret, `{"images":[{"id":"` + mine + `"}]}`, http.StatusBadRequest, "invalid_album"},
 			"trailing data past the limit":   {ownerSecret, `{"album":"` + albumID + `","images":[{"id":"` + mine + `"}]}` + strings.Repeat(" ", 2<<20) + "x", http.StatusRequestEntityTooLarge, "request_too_large"},

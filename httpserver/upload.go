@@ -3,6 +3,7 @@ package httpserver
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -28,6 +29,15 @@ type uploadError struct {
 
 func newUploadError(status int, code string, message string) *uploadError {
 	return &uploadError{Status: status, Code: code, Message: message}
+}
+
+// invalidFilenameError is the error for a file name that ValidFilename
+// rejects.
+func invalidFilenameError() *uploadError {
+	return newUploadError(http.StatusBadRequest, "invalid_filename", fmt.Sprintf(
+		"The file name must be 1 to %d characters, without control or bidirectional formatting characters",
+		domainmodels.ImageMaxFilenameLength,
+	))
 }
 
 func internalUploadError() *uploadError {
@@ -59,6 +69,34 @@ type uploadOptions struct {
 	Caption string
 }
 
+// uploadFile is one file to upload, from a multipart field or a raw request
+// body.
+type uploadFile struct {
+	Filename string
+	// DeclaredMIMEType is the type the client says the file has; it must
+	// match the type detected from the content.
+	DeclaredMIMEType string
+	// Read returns the file's content.
+	Read func() ([]byte, error)
+}
+
+// multipartUploadFile is a file from a multipart form, whose type is
+// declared by its file name's extension.
+func multipartUploadFile(fileHeader *multipart.FileHeader) uploadFile {
+	return uploadFile{
+		Filename:         fileHeader.Filename,
+		DeclaredMIMEType: utils.GetMimeTypeFromFilename(fileHeader.Filename),
+		Read: func() ([]byte, error) {
+			src, err := fileHeader.Open()
+			if err != nil {
+				return nil, err
+			}
+			defer src.Close()
+			return io.ReadAll(src)
+		},
+	}
+}
+
 // effectiveUploadLimit returns the maximum image size for orgUser (nil for
 // guests): the guest limit (or global max if unset), overridden by a per-user
 // limit that is capped at the global max.
@@ -84,20 +122,16 @@ func createUploadedImage(
 	r *http.Request,
 	conf *HttpServerConfigDef,
 	orgUser *domainmodels.OrganizationUser,
-	fileHeader *multipart.FileHeader,
+	file uploadFile,
 	storageDefRepo storage.StorageDefRepo,
 	imageRepo image.ImageRepo,
 	limiter *ratelimit.RateLimiter,
 	opts uploadOptions,
 ) (*uploadedImage, *uploadError) {
-	src, err := fileHeader.Open()
-	if err != nil {
-		httpLogger.Error().Err(err).Msg("Unable to open file")
-		return nil, newUploadError(http.StatusBadRequest, "unreadable_file", "Unable to open file")
+	if !domainmodels.ValidFilename(file.Filename) {
+		return nil, invalidFilenameError()
 	}
-	defer src.Close()
-
-	imgBytes, err := io.ReadAll(src)
+	imgBytes, err := file.Read()
 	if err != nil {
 		httpLogger.Error().Err(err).Msg("Unable to read file")
 		return nil, newUploadError(http.StatusBadRequest, "unreadable_file", "Unable to read file")
@@ -116,7 +150,7 @@ func createUploadedImage(
 		return nil, newUploadError(http.StatusBadRequest, "file_too_large", "File too large")
 	}
 
-	declaredMimeType := utils.GetMimeTypeFromFilename(fileHeader.Filename)
+	declaredMimeType := file.DeclaredMIMEType
 	detectedMimeType := utils.DetectMIMEType(&exifRemovedBytes)
 	if declaredMimeType != detectedMimeType {
 		httpLogger.Warn().Msgf("Declared MIME type: %s, Detected MIME type: %s", declaredMimeType, detectedMimeType)
@@ -180,7 +214,7 @@ func createUploadedImage(
 		UploaderIP:      uploaderIp,
 		CreatedById:     createdById,
 		MIMEType:        detectedMimeType,
-		Name:            fileHeader.Filename,
+		Name:            file.Filename,
 		Identifier:      imageIdentifier,
 		NominalByteSize: int32(len(exifRemovedBytes)),
 		NominalWidth:    width,

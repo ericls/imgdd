@@ -81,6 +81,8 @@ Tips:
   the longest you may ask for.
 - Upload up to {{MAX_IMAGES}} images per request. Give one `caption` for all of
   them, or one per image in order.
+- **Pipe a screenshot without a temporary file** by sending it as the raw
+  body: see [One image as the raw body](#one-image-as-the-raw-body).
 - **An image can be in several albums.** To also show a screenshot you already
   uploaded in another album, such as a summary of the task, use
   `addImagesToAlbum` with its `id` instead of uploading it again. It can have a
@@ -172,18 +174,20 @@ key.
 
 ### Request
 
-A `multipart/form-data` body with these fields:
+A `multipart/form-data` body with these fields, or
+[one image as the raw body](#one-image-as-the-raw-body):
 
 | Field | Required | Description |
 | --- | --- | --- |
 | `image` | yes, repeatable | A file to upload, up to {{MAX_IMAGES}} per request. The file name's extension must match its content; SVG is not supported. EXIF metadata is removed. |
 | `expires_in` | no | Seconds until the images expire, from {{MIN_EXPIRES_IN}} to {{MAX_EXPIRES_IN}} (365 days). Applies to every image in the request. Without it, the API key's image expiry applies, if it has one; otherwise images never expire. With a key that has an image expiry, it cannot be longer than that. Expired images are deleted by a periodic task, so they can stay available briefly after expiring. |
 | `album` | no | The `id` of an album you created. The images are added to it as they are stored. Requires the API key of the album's creator, and for an upload-only key, the key the album was created with; anyone else gets `album_not_found`. |
-| `caption` | no, needs `album` | What each image shows, displayed under it on the album page. Either one value for every image, or exactly one value per image, in the same order as the files. Each is trimmed and at most {{MAX_CAPTION}} characters. Captions are shown as plain text and belong to the image's place in this album. |
+| `caption` | no, needs `album` | What each image shows, displayed under it on the album page. Either one value for every image, or exactly one value per image, in the same order as the files. Each is trimmed and at most {{MAX_CAPTION}} characters, with no control characters other than tabs and line breaks. Captions are shown as plain text and belong to the image's place in this album. |
 
 The `expires_in`, `album` and `caption` fields are checked before any file is
 stored. If one is invalid, nothing is uploaded. Send them as fields of the
-multipart body: in the query string they are rejected with `invalid_request`.
+multipart body: in the query string they are rejected with `invalid_request`
+(the query string is only for a raw-body upload).
 
 With curl, anonymously, or with an API key and an expiry of one hour:
 
@@ -205,6 +209,45 @@ const res = await fetch("{{BASE_URL}}/api/v1/createImages", {
 });
 const { results } = await res.json();
 ```
+
+### One image as the raw body
+
+To upload a single image without building a multipart request, for example
+straight from a screenshot tool's output, send the image itself as the body
+with its type as the `Content-Type`, such as `image/png` or `image/jpeg`. The
+other fields go in the query string, along with an optional `filename`:
+
+| Query parameter | Description |
+| --- | --- |
+| `filename` | The image's name. Without it, the image is named `image` with the extension of its type, such as `image.png`. A name without an extension gets one; a name whose extension is for another type fails with `mime_type_mismatch`. Only the last path element is kept. |
+| `expires_in`, `album`, `caption` | As above. `caption` can be given once. |
+
+Any other query parameter, or a query string that does not parse (such as
+an unencoded `%` or a `;` separator), is rejected with `invalid_request`, so
+a misspelled `album` cannot put the image outside its album. The body can be at most the
+instance's upload size limit. The `Content-Type` must match the content: a
+PNG sent as `image/jpeg` fails with `mime_type_mismatch`.
+
+Use `--data-binary`, not `-d`, which would strip newlines from the image, and
+always set the `Content-Type`: curl otherwise sends
+`application/x-www-form-urlencoded`, which is rejected. `--url-query` (curl
+7.87 or later) encodes each value, so captions can hold any text:
+
+```sh
+screenshot-tool | curl -s -H "Authorization: Bearer $IMGDD_API_KEY" \
+  -H "Content-Type: image/png" --data-binary @- \
+  --url-query "album=$ALBUM" \
+  --url-query "caption=step 3: the dialog after saving" \
+  --url-query "filename=step-3.png" \
+  "$IMGDD_URL/api/v1/createImages"
+```
+
+The response is the same as for a multipart request, with one result.
+
+The query string is part of the URL, so the album `id`, which opens the
+album, travels in it. imgdd leaves API query strings out of its request log,
+but a proxy in front of it may log full URLs. If that matters, use a
+multipart request, which sends every field in the body.
 
 ### Response
 
@@ -370,24 +413,25 @@ Match on `code`; `message` may change.
 | --- | --- | --- | --- |
 | `method_not_allowed` | 405 | all | The request did not use `POST`. |
 | `invalid_api_key` | 401 | all | The `Authorization` header is malformed or the key is unknown, revoked or expired. For every call but `createImages`, also when no key was sent. |
-| `invalid_request` | 400 | all | The body could not be parsed: not multipart for `createImages`, or with `album`, `caption` or `expires_in` in the query string; not JSON or form data with at most one `title` and no other fields, or with `title` in the query string, for `createAlbum`; not JSON (with `Content-Type: application/json`) in the documented shape, or with unknown fields, for `addImagesToAlbum` and `removeImagesFromAlbum`; anything but no body or JSON with `after`, or `after` in the query string, for `listAlbums`. In JSON, field names are case-sensitive and each may appear only once. |
+| `invalid_request` | 400 | all | The body could not be parsed: for `createImages`, neither multipart nor an image `Content-Type`, a multipart body with `album`, `caption`, `expires_in` or `filename` in the query string, or a raw body with a query string that does not parse, an unknown query parameter, or more than one `filename`; not JSON or form data with at most one `title` and no other fields, or with `title` in the query string, for `createAlbum`; not JSON (with `Content-Type: application/json`) in the documented shape, or with unknown fields, for `addImagesToAlbum` and `removeImagesFromAlbum`; anything but no body or JSON with `after`, or `after` in the query string, for `listAlbums`. In JSON, field names are case-sensitive and each may appear only once. |
 | `insufficient_scope` | 403 | all but createImages and createAlbum | The API key is upload-only. Use a full-access key. |
 | `rate_limited` | 429 | all | Too many requests: uploads, per IP when anonymous and per user with an API key (reported per image), or album calls per user. Slow down. |
 | `internal_error` | 500 | all | Something went wrong on the server. |
 | `invalid_cursor` | 400 | listAlbums | `after` is not a `next` value from a previous `listAlbums` response. |
-| `invalid_title` | 400 | createAlbum | The title is longer than {{MAX_TITLE}} characters. |
+| `invalid_title` | 400 | createAlbum | The title is longer than {{MAX_TITLE}} characters, or contains control characters other than tabs and line breaks. |
 | `upload_disabled` | 403 | createImages | This instance is not accepting new images. |
 | `request_too_large` | 413 | all | The request body is larger than the instance allows. For `addImagesToAlbum` and `removeImagesFromAlbum` the limit is {{MAX_ALBUM_BODY_MIB}} MiB. |
-| `no_images` | 400 | createImages | No files were sent in the `image` field. |
+| `no_images` | 400 | createImages | No files were sent in the `image` field, or a raw-body upload had an empty body. |
 | `too_many_images` | 400 | createImages | More than {{MAX_IMAGES}} files were sent. |
 | `invalid_expires_in` | 400 | createImages | `expires_in` is not a whole number between {{MIN_EXPIRES_IN}} and {{MAX_EXPIRES_IN}}, is longer than the API key's image expiry, or was sent more than once. |
 | `invalid_album` | 400 | createImages, addImagesToAlbum, removeImagesFromAlbum | `album` is empty or missing (in createImages, an empty value; usually an unset variable), or was sent more than once (createImages). |
 | `album_not_found` | 404 | createImages, addImagesToAlbum, removeImagesFromAlbum | The album does not exist, the API key does not belong to its creator, or the key is upload-only and the album was not created with it. |
-| `invalid_caption` | 400 | createImages, addImagesToAlbum | A caption is too long, the number of captions is neither one nor one per image, or captions were sent without `album`. |
+| `invalid_caption` | 400 | createImages, addImagesToAlbum | A caption is too long or contains control characters other than tabs and line breaks, the number of captions is neither one nor one per image, or captions were sent without `album`. |
 | `invalid_images` | 400 | addImagesToAlbum, removeImagesFromAlbum | `images` is empty, has more than {{MAX_ALBUM_IMAGES}} entries, repeats an id, or has an id that is not an image id. |
 | `image_not_found` | 404 | addImagesToAlbum | An image does not exist, was deleted, has expired, or does not belong to the API key's owner. Nothing was added. |
 | `file_too_large` | 400, per image | createImages | The image exceeds your size limit. |
-| `mime_type_mismatch` | 400, per image | createImages | The file extension does not match the content, e.g. a PNG named `photo.jpg`. |
+| `invalid_filename` | 400, per image | createImages | A file name is empty, longer than 255 characters, not valid UTF-8, or contains control or bidirectional formatting characters. For a raw body's `filename`, the whole request fails. |
+| `mime_type_mismatch` | 400, per image | createImages | The file extension, or a raw body's `Content-Type`, does not match the content, e.g. a PNG named `photo.jpg`. A raw body's `filename` with an extension for another type than its `Content-Type` fails the whole request. |
 | `empty_file` | 400, per image | createImages | The file is empty. |
 | `invalid_image` | 400, per image | createImages | The file is corrupt, truncated or not a supported image. |
 | `unreadable_file` | 400, per image | createImages | The file could not be read. |
