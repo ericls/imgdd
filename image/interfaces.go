@@ -136,7 +136,7 @@ type ImageRepo interface {
 	CountAlbumImages(albumIds []string) (map[string]int, error)
 	UpdateAlbumTitle(albumId string, title string) (*dm.Album, error)
 	DeleteAlbum(albumId string) (bool, error)
-	UpdateAlbumImageCaption(albumId string, imageId string, caption string) (bool, error)
+	UpdateAlbumImageCaption(albumId string, imageId string, caption string) (*dm.AlbumImage, error)
 	ListImageAlbums(imageId string) ([]*dm.AlbumMembership, error)
 	AddImagesToAlbum(albumId string, entries []dm.AlbumImageEntry, addedById string) (int, error)
 	RemoveImagesFromAlbum(albumId string, imageIds []string) (int, error)

@@ -73,9 +73,10 @@ func (r *imageResolver) Albums(ctx context.Context, obj *model.Image) ([]*model.
 	if err != nil {
 		return nil, err
 	}
+	checker := r.newAlbumManageChecker(viewer)
 	result := make([]*model.ImageAlbumMembership, 0, len(memberships))
 	for _, membership := range memberships {
-		if !r.canManageAlbum(viewer, membership.Album) {
+		if !checker.canManage(membership.Album) {
 			continue
 		}
 		result = append(result, &model.ImageAlbumMembership{
@@ -94,6 +95,9 @@ func (r *mutationResolver) CreateAlbum(ctx context.Context, input model.CreateAl
 	if viewer == nil {
 		return nil, fmt.Errorf("unauthorized")
 	}
+	if err := checkRateLimit(r.AlbumCreateLimiter, viewer); err != nil {
+		return nil, err
+	}
 	title, err := albumTitle(input.Title)
 	if err != nil {
 		return nil, err
@@ -107,6 +111,9 @@ func (r *mutationResolver) CreateAlbum(ctx context.Context, input model.CreateAl
 
 // UpdateAlbum is the resolver for the updateAlbum field.
 func (r *mutationResolver) UpdateAlbum(ctx context.Context, input model.UpdateAlbumInput) (*model.Album, error) {
+	if err := r.limitAlbumChange(ctx, r.AlbumEditLimiter); err != nil {
+		return nil, err
+	}
 	album, _, err := r.manageableAlbum(ctx, input.ID)
 	if err != nil {
 		return nil, err
@@ -127,6 +134,9 @@ func (r *mutationResolver) UpdateAlbum(ctx context.Context, input model.UpdateAl
 
 // DeleteAlbum is the resolver for the deleteAlbum field.
 func (r *mutationResolver) DeleteAlbum(ctx context.Context, input model.DeleteAlbumInput) (*model.DeleteAlbumResult, error) {
+	if err := r.limitAlbumChange(ctx, r.AlbumEditLimiter); err != nil {
+		return nil, err
+	}
 	album, _, err := r.manageableAlbum(ctx, input.ID)
 	if err != nil {
 		return nil, err
@@ -143,6 +153,9 @@ func (r *mutationResolver) DeleteAlbum(ctx context.Context, input model.DeleteAl
 
 // AddImagesToAlbum is the resolver for the addImagesToAlbum field.
 func (r *mutationResolver) AddImagesToAlbum(ctx context.Context, input model.AddImagesToAlbumInput) (*model.AddImagesToAlbumResult, error) {
+	if err := r.limitAlbumChange(ctx, r.AlbumEditLimiter); err != nil {
+		return nil, err
+	}
 	album, viewer, err := r.editableAlbum(ctx, input.AlbumID)
 	if err != nil {
 		return nil, err
@@ -175,6 +188,9 @@ func (r *mutationResolver) AddImagesToAlbum(ctx context.Context, input model.Add
 
 // RemoveImagesFromAlbum is the resolver for the removeImagesFromAlbum field.
 func (r *mutationResolver) RemoveImagesFromAlbum(ctx context.Context, input model.RemoveImagesFromAlbumInput) (*model.RemoveImagesFromAlbumResult, error) {
+	if err := r.limitAlbumChange(ctx, r.AlbumEditLimiter); err != nil {
+		return nil, err
+	}
 	album, _, err := r.editableAlbum(ctx, input.AlbumID)
 	if err != nil {
 		return nil, err
@@ -192,6 +208,9 @@ func (r *mutationResolver) RemoveImagesFromAlbum(ctx context.Context, input mode
 
 // UpdateAlbumImageCaption is the resolver for the updateAlbumImageCaption field.
 func (r *mutationResolver) UpdateAlbumImageCaption(ctx context.Context, input model.UpdateAlbumImageCaptionInput) (*model.AlbumImage, error) {
+	if err := r.limitAlbumChange(ctx, r.AlbumEditLimiter); err != nil {
+		return nil, err
+	}
 	album, _, err := r.editableAlbum(ctx, input.AlbumID)
 	if err != nil {
 		return nil, err
@@ -204,27 +223,14 @@ func (r *mutationResolver) UpdateAlbumImageCaption(ctx context.Context, input mo
 	if err != nil {
 		return nil, err
 	}
-	found, err := r.ImageRepo.UpdateAlbumImageCaption(album.Id, ids[0], caption)
+	updated, err := r.ImageRepo.UpdateAlbumImageCaption(album.Id, ids[0], caption)
 	if err != nil {
 		return nil, err
 	}
-	if !found {
+	if updated == nil {
 		return nil, fmt.Errorf("image %s is not in the album", input.ImageID)
 	}
-	memberships, err := r.ImageRepo.ListImageAlbums(ids[0])
-	if err != nil {
-		return nil, err
-	}
-	img, err := r.ImageRepo.GetImageById(ids[0])
-	if err != nil || img == nil {
-		return nil, fmt.Errorf("image %s not found", input.ImageID)
-	}
-	for _, membership := range memberships {
-		if membership.Album.Id == album.Id {
-			return albumImageModel(&dm.AlbumImage{Image: img, Caption: membership.Caption, AddedAt: membership.AddedAt, Number: membership.Number}), nil
-		}
-	}
-	return nil, fmt.Errorf("image %s is not in the album", input.ImageID)
+	return albumImageModel(updated), nil
 }
 
 // ImagesAfter is the resolver for the imagesAfter field.

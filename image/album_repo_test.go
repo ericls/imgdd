@@ -559,15 +559,21 @@ func TestAlbumRepo(t *testing.T) {
 		_, err = imageRepo.DeleteAlbum(gone.Id)
 		require.NoError(t, err)
 
-		found, err := imageRepo.UpdateAlbumImageCaption(second.Id, img.Id, "in second")
+		updated, err := imageRepo.UpdateAlbumImageCaption(second.Id, img.Id, "in second")
 		require.NoError(t, err)
-		require.True(t, found)
-		found, err = imageRepo.UpdateAlbumImageCaption(first.Id, img.Id, "")
+		require.Equal(t, "in second", updated.Caption)
+		require.Equal(t, 2, updated.Number)
+		require.Equal(t, img.Id, updated.Image.Id)
+		updated, err = imageRepo.UpdateAlbumImageCaption(first.Id, img.Id, "")
 		require.NoError(t, err)
-		require.True(t, found)
-		found, err = imageRepo.UpdateAlbumImageCaption(first.Id, createImage().Id, "x")
+		require.Equal(t, "", updated.Caption)
+		updated, err = imageRepo.UpdateAlbumImageCaption(first.Id, createImage().Id, "x")
 		require.NoError(t, err)
-		require.False(t, found)
+		require.Nil(t, updated)
+		// Deleted albums and images are not changed.
+		updated, err = imageRepo.UpdateAlbumImageCaption(gone.Id, img.Id, "x")
+		require.NoError(t, err)
+		require.Nil(t, updated)
 		_, err = imageRepo.UpdateAlbumImageCaption(first.Id, img.Id, strings.Repeat("x", dm.ImageMaxCaptionLength+1))
 		require.ErrorIs(t, err, image.ErrCaptionTooLong)
 
@@ -580,6 +586,14 @@ func TestAlbumRepo(t *testing.T) {
 		require.Equal(t, second.Id, memberships[1].Album.Id)
 		require.Equal(t, "in second", memberships[1].Caption)
 		require.Equal(t, 2, memberships[1].Number)
+
+		require.NoError(t, imageRepo.DeleteImageById(img.Id))
+		updated, err = imageRepo.UpdateAlbumImageCaption(second.Id, img.Id, "after delete")
+		require.NoError(t, err)
+		require.Nil(t, updated)
+		memberships, err = imageRepo.ListImageAlbums(img.Id)
+		require.NoError(t, err)
+		require.Equal(t, "in second", memberships[1].Caption)
 	})
 
 	t.Run("adding requires the creator and their live images", func(t *testing.T) {

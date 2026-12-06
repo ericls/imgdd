@@ -536,34 +536,63 @@ func (repo *DBImageRepo) DeleteAlbum(albumId string) (bool, error) {
 }
 
 // UpdateAlbumImageCaption sets an image's caption in an album ("" for none)
-// and reports whether the image is in the album. Permission checks are the
-// caller's job; see dm.Album.
-func (repo *DBImageRepo) UpdateAlbumImageCaption(albumId string, imageId string, caption string) (bool, error) {
+// and returns the image's updated place there, or nil when the album is
+// deleted, the image is deleted, or the image is not in the album; nothing
+// is changed then. Permission checks are the caller's job; see dm.Album.
+func (repo *DBImageRepo) UpdateAlbumImageCaption(albumId string, imageId string, caption string) (*dm.AlbumImage, error) {
 	if utf8.RuneCountInString(caption) > dm.ImageMaxCaptionLength {
-		return false, ErrCaptionTooLong
+		return nil, ErrCaptionTooLong
 	}
 	parsedAlbum, err := uuid.Parse(albumId)
 	if err != nil {
-		return false, nil
+		return nil, nil
 	}
 	parsedImage, err := uuid.Parse(imageId)
 	if err != nil {
-		return false, nil
+		return nil, nil
+	}
+	img, err := repo.GetImageById(imageId)
+	if errors.Is(err, qrm.ErrNoRows) || (err == nil && img == nil) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
 	}
 	var value Expression = NULL
 	if caption != "" {
 		value = String(caption)
 	}
-	result, err := AlbumImageTable.
+	// The album and image are checked again here, so a delete that commits
+	// after the checks above still prevents the change.
+	stmt := AlbumImageTable.
 		UPDATE(AlbumImageTable.Caption).
 		SET(value).
-		WHERE(AlbumImageTable.AlbumID.EQ(UUID(parsedAlbum)).AND(AlbumImageTable.ImageID.EQ(UUID(parsedImage)))).
-		Exec(repo.DB)
-	if err != nil {
-		return false, err
+		WHERE(
+			AlbumImageTable.AlbumID.EQ(UUID(parsedAlbum)).
+				AND(AlbumImageTable.ImageID.EQ(UUID(parsedImage))).
+				AND(EXISTS(
+					SELECT(AlbumTable.ID).FROM(AlbumTable).
+						WHERE(AlbumTable.ID.EQ(UUID(parsedAlbum)).AND(AlbumTable.DeletedAt.IS_NULL())),
+				)).
+				AND(EXISTS(
+					SELECT(ImageTable.ID).FROM(ImageTable).
+						WHERE(ImageTable.ID.EQ(UUID(parsedImage)).AND(ImageTable.DeletedAt.IS_NULL())),
+				)),
+		).
+		RETURNING(AlbumImageTable.AllColumns)
+	dest := []model.AlbumImageTable{}
+	if err := stmt.Query(repo.DB, &dest); err != nil && !errors.Is(err, qrm.ErrNoRows) {
+		return nil, err
 	}
-	updated, err := result.RowsAffected()
-	return updated > 0, err
+	if len(dest) == 0 {
+		return nil, nil
+	}
+	return &dm.AlbumImage{
+		Image:   img,
+		Caption: utils.SafeDeref(dest[0].Caption),
+		AddedAt: dest[0].AddedAt,
+		Number:  int(dest[0].Number),
+	}, nil
 }
 
 // ListImageAlbums returns the live albums an image is in, in the order it

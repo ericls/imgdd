@@ -11,6 +11,7 @@ import (
 	dm "github.com/ericls/imgdd/domainmodels"
 	"github.com/ericls/imgdd/graph/model"
 	"github.com/ericls/imgdd/identity"
+	"github.com/ericls/imgdd/ratelimit"
 	"github.com/google/uuid"
 )
 
@@ -67,6 +68,27 @@ const MaxAlbumImagesPerPage = 100
 // viewer cannot manage, alike, so nobody learns about others' albums.
 var errAlbumNotFound = errors.New("album not found")
 
+// errRateLimited is returned when a rate limiter refuses a request.
+var errRateLimited = errors.New("rate limited, slow down")
+
+// checkRateLimit returns errRateLimited when limiter refuses viewer.
+func checkRateLimit(limiter *ratelimit.RateLimiter, viewer *dm.OrganizationUser) error {
+	if limiter != nil && viewer != nil && limiter.IsRateLimited(viewer.Id) {
+		return errRateLimited
+	}
+	return nil
+}
+
+// limitAlbumChange applies limiter to the viewer before a mutation changes
+// an album, so lookups are limited too.
+func (r *Resolver) limitAlbumChange(ctx context.Context, limiter *ratelimit.RateLimiter) error {
+	viewer := identity.GetCurrentOrganizationUser(r.ContextUserManager, ctx)
+	if viewer == nil {
+		return fmt.Errorf("unauthorized")
+	}
+	return checkRateLimit(limiter, viewer)
+}
+
 // errAlbumNotEditable is returned to those who can manage an album but did
 // not create it, when they try to change its images. See dm.Album.
 var errAlbumNotEditable = errors.New("only the album's creator can change its images")
@@ -96,6 +118,34 @@ func optionalCaption(caption string) *string {
 		return nil
 	}
 	return &caption
+}
+
+// albumManageChecker answers canManageAlbum for many albums of one viewer,
+// looking up each creator once. The viewer's own albums and the site owner
+// need no lookup at all.
+type albumManageChecker struct {
+	r       *Resolver
+	viewer  *dm.OrganizationUser
+	answers map[string]bool
+}
+
+func (r *Resolver) newAlbumManageChecker(viewer *dm.OrganizationUser) *albumManageChecker {
+	return &albumManageChecker{r: r, viewer: viewer, answers: map[string]bool{}}
+}
+
+func (c *albumManageChecker) canManage(album *dm.Album) bool {
+	if c.viewer == nil {
+		return false
+	}
+	if album.CreatedById == c.viewer.Id || c.viewer.IsSiteOwner() {
+		return true
+	}
+	answer, ok := c.answers[album.CreatedById]
+	if !ok {
+		answer = c.r.canManageAlbum(c.viewer, album)
+		c.answers[album.CreatedById] = answer
+	}
+	return answer
 }
 
 // canManageAlbum reports whether viewer may see, rename and delete album:

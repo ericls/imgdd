@@ -109,10 +109,16 @@ func convertOrganizationUser(jetOU *organizationUserSelectResult) *dm.Organizati
 	}
 }
 
+// GetUserById returns the user with the given id, or nil if there is none
+// or id is not a UUID.
 func (repo *DBIdentityRepo) GetUserById(id string) *dm.User {
+	parsed, err := uuid.Parse(id)
+	if err != nil {
+		return nil
+	}
 	dest := userSelectResult{}
-	stmt := newUserSelect().WHERE(UserTable.ID.EQ(UUID(uuid.MustParse(id))))
-	err := stmt.Query(repo.DB, &dest)
+	stmt := newUserSelect().WHERE(UserTable.ID.EQ(UUID(parsed)))
+	err = stmt.Query(repo.DB, &dest)
 	if err != nil {
 		return nil
 	}
@@ -204,10 +210,17 @@ func (repo *DBIdentityRepo) GetOrganizationsByIds(ids []string) []*dm.Organizati
 	return ret
 }
 
+// GetOrganizationUserById returns the organization user with the given id,
+// or nil if there is none or id is not a UUID. Ids often come straight from
+// requests, so a malformed one must not panic.
 func (repo *DBIdentityRepo) GetOrganizationUserById(id string) *dm.OrganizationUser {
+	parsed, err := uuid.Parse(id)
+	if err != nil {
+		return nil
+	}
 	dest := organizationUserSelectResult{}
-	stmt := newOrganizationUserSelect().WHERE(OrganizationUserTable.ID.EQ(UUID(uuid.MustParse(id)))).DISTINCT()
-	err := stmt.Query(repo.DB, &dest)
+	stmt := newOrganizationUserSelect().WHERE(OrganizationUserTable.ID.EQ(UUID(parsed))).DISTINCT()
+	err = stmt.Query(repo.DB, &dest)
 	if err != nil {
 		return nil
 	}

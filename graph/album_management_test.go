@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/ericls/imgdd/domainmodels"
+	"github.com/ericls/imgdd/ratelimit"
 	"testing"
 	"time"
 
@@ -304,6 +305,41 @@ func tImageAlbumsHidesAlbumsViewerCannotManage(t *testing.T, tc *TestContext) {
 	require.Equal(t, mine.Id, resp.Viewer.Image.Albums[0].Album.ID)
 }
 
+func tMalformedCreatorIdIsRejected(t *testing.T, tc *TestContext) {
+	tc.forceAuthenticate()
+	for _, id := range []string{"x", ""} {
+		_, err := listAlbums(tc, client.Var("createdBy", id))
+		require.ErrorContains(t, err, "unauthorized", id)
+		var out map[string]any
+		err = tc.client.Post(`query($id: ID!) { viewer { images(filters: {createdBy: $id}) { edges { cursor } } } }`, &out, client.Var("id", id))
+		require.Error(t, err, id)
+		require.NotContains(t, err.Error(), "panic", id)
+	}
+}
+
+func tAlbumMutationsAreRateLimited(t *testing.T, tc *TestContext) {
+	tc.forceAuthenticate()
+	// The first call of each user is always allowed; with no burst, nothing after.
+	tc.resolver.AlbumCreateLimiter = ratelimit.NewRateLimiter(0, 0)
+	tc.resolver.AlbumEditLimiter = ratelimit.NewRateLimiter(0, 0)
+	defer func() {
+		tc.resolver.AlbumCreateLimiter = nil
+		tc.resolver.AlbumEditLimiter = nil
+	}()
+	var created struct{ CreateAlbum managedAlbum }
+	require.NoError(t, tc.client.Post(`mutation { createAlbum(input: {title: "one"}) { id } }`, &created))
+	var out map[string]any
+	require.ErrorContains(t, tc.client.Post(`mutation { createAlbum(input: {title: "two"}) { id } }`, &out), "rate limited")
+	id := created.CreateAlbum.ID
+	require.NoError(t, tc.client.Post(`mutation { updateAlbum(input: {id: "`+id+`", title: "renamed"}) { id } }`, &out))
+	require.ErrorContains(t, tc.client.Post(`mutation { deleteAlbum(input: {id: "`+id+`"}) { id } }`, &out), "rate limited")
+	require.ErrorContains(t, tc.client.Post(`mutation { removeImagesFromAlbum(input: {albumId: "`+id+`", imageIds: ["`+id+`"]}) { removed } }`, &out), "rate limited")
+	// Reading is not limited.
+	album, err := getAlbum(tc, id)
+	require.NoError(t, err)
+	require.Equal(t, "renamed", album.Title)
+}
+
 func TestAlbumManagementResolvers(t *testing.T) {
 	tc := newTestContext(t)
 	tc.runTestCases(
@@ -312,6 +348,8 @@ func TestAlbumManagementResolvers(t *testing.T) {
 		tOthersCannotManageAlbums,
 		tCreatorEditsAlbumImages,
 		tImageAlbumsHidesAlbumsViewerCannotManage,
+		tMalformedCreatorIdIsRejected,
+		tAlbumMutationsAreRateLimited,
 	)
 }
 
