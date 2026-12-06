@@ -297,6 +297,37 @@ func TestAlbumRepo(t *testing.T) {
 		require.NoError(t, err)
 		require.Empty(t, images)
 		require.Zero(t, total)
+
+		// Listing after a number returns the live images numbered above it,
+		// oldest first, and whether a limit left some out.
+		after := func(number int, limit int) ([]int, bool) {
+			images, more, err := imageRepo.ListAlbumImagesAfter(album.Id, number, limit)
+			require.NoError(t, err)
+			out := make([]int, len(images))
+			for i, img := range images {
+				out[i] = img.Number
+			}
+			return out, more
+		}
+		got, more := after(0, 0)
+		require.Equal(t, []int{1, 4, 5}, got)
+		require.False(t, more)
+		got, more = after(1, 10)
+		require.Equal(t, []int{4, 5}, got)
+		require.False(t, more)
+		got, more = after(0, 2)
+		require.Equal(t, []int{1, 4}, got)
+		require.True(t, more)
+		got, more = after(4, 1)
+		require.Equal(t, []int{5}, got)
+		require.False(t, more)
+		got, more = after(5, 10)
+		require.Empty(t, got)
+		require.False(t, more)
+		images, more, err = imageRepo.ListAlbumImagesAfter(empty.Id, 0, 10)
+		require.NoError(t, err)
+		require.Empty(t, images)
+		require.False(t, more)
 	})
 
 	t.Run("numbers are not reused after a removal", func(t *testing.T) {

@@ -11,6 +11,18 @@ import (
 	"github.com/ericls/imgdd/graph/model"
 )
 
+// ImagesAfter is the resolver for the imagesAfter field.
+func (r *publicAlbumResolver) ImagesAfter(ctx context.Context, obj *model.PublicAlbum, number int) (*model.PublicAlbumNewImages, error) {
+	images, more, err := r.ImageRepo.ListAlbumImagesAfter(obj.AlbumID, number, r.publicAlbumMaxImages())
+	if err != nil {
+		return nil, err
+	}
+	return &model.PublicAlbumNewImages{
+		Images:    publicAlbumImages(images),
+		Truncated: more,
+	}, nil
+}
+
 // PublicAlbum is the resolver for the publicAlbum field.
 func (r *queryResolver) PublicAlbum(ctx context.Context, id string) (*model.PublicAlbum, error) {
 	album, err := r.ImageRepo.GetAlbumByIdentifier(id)
@@ -20,31 +32,31 @@ func (r *queryResolver) PublicAlbum(ctx context.Context, id string) (*model.Publ
 	if album == nil {
 		return nil, nil
 	}
+	result := &model.PublicAlbum{
+		AlbumID:   album.Id,
+		ID:        album.Identifier,
+		Title:     album.Title,
+		CreatedAt: album.CreatedAt,
+	}
+	// Listing the album reads every live image in it to count them, so it is
+	// skipped when the query asks for none of the fields it fills, as a
+	// poll for imagesAfter does.
+	if !requestsAlbumListing(ctx) {
+		return result, nil
+	}
 	// The repo keeps the most recently added images, oldest first, and
 	// counts every live image in the album.
 	images, total, err := r.ImageRepo.ListAlbumImages(album.Id, r.publicAlbumMaxImages())
 	if err != nil {
 		return nil, err
 	}
-	result := &model.PublicAlbum{
-		ID:         album.Identifier,
-		Title:      album.Title,
-		CreatedAt:  album.CreatedAt,
-		Images:     make([]*model.PublicAlbumImage, len(images)),
-		ImageCount: total,
-		Truncated:  total > len(images),
-	}
-	for i, entry := range images {
-		item := &model.PublicAlbumImage{
-			Image:   model.FromPublicImage(entry.Image.ToPublic()),
-			AddedAt: entry.AddedAt,
-			Number:  entry.Number,
-		}
-		if entry.Caption != "" {
-			caption := entry.Caption
-			item.Caption = &caption
-		}
-		result.Images[i] = item
-	}
+	result.Images = publicAlbumImages(images)
+	result.ImageCount = total
+	result.Truncated = total > len(images)
 	return result, nil
 }
+
+// PublicAlbum returns PublicAlbumResolver implementation.
+func (r *Resolver) PublicAlbum() PublicAlbumResolver { return &publicAlbumResolver{r} }
+
+type publicAlbumResolver struct{ *Resolver }

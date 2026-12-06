@@ -32,6 +32,7 @@ type Config = graphql.Config[ResolverRoot, DirectiveRoot, ComplexityRoot]
 type ResolverRoot interface {
 	Image() ImageResolver
 	Mutation() MutationResolver
+	PublicAlbum() PublicAlbumResolver
 	PublicImage() PublicImageResolver
 	Query() QueryResolver
 	StorageDefinition() StorageDefinitionResolver
@@ -164,12 +165,13 @@ type ComplexityRoot struct {
 	}
 
 	PublicAlbum struct {
-		CreatedAt  func(childComplexity int) int
-		ID         func(childComplexity int) int
-		ImageCount func(childComplexity int) int
-		Images     func(childComplexity int) int
-		Title      func(childComplexity int) int
-		Truncated  func(childComplexity int) int
+		CreatedAt   func(childComplexity int) int
+		ID          func(childComplexity int) int
+		ImageCount  func(childComplexity int) int
+		Images      func(childComplexity int) int
+		ImagesAfter func(childComplexity int, number int) int
+		Title       func(childComplexity int) int
+		Truncated   func(childComplexity int) int
 	}
 
 	PublicAlbumImage struct {
@@ -177,6 +179,11 @@ type ComplexityRoot struct {
 		Caption func(childComplexity int) int
 		Image   func(childComplexity int) int
 		Number  func(childComplexity int) int
+	}
+
+	PublicAlbumNewImages struct {
+		Images    func(childComplexity int) int
+		Truncated func(childComplexity int) int
 	}
 
 	PublicImage struct {
@@ -308,6 +315,9 @@ type MutationResolver interface {
 	CreateStorageDefinition(ctx context.Context, input model.CreateStorageDefinitionInput) (*model.StorageDefinition, error)
 	UpdateStorageDefinition(ctx context.Context, input model.UpdateStorageDefinitionInput) (*model.StorageDefinition, error)
 	CheckStorageDefinitionConnectivity(ctx context.Context, input model.CheckStorageDefinitionConnectivityInput) (*model.StorageDefinitionConnectivityResult, error)
+}
+type PublicAlbumResolver interface {
+	ImagesAfter(ctx context.Context, obj *model.PublicAlbum, number int) (*model.PublicAlbumNewImages, error)
 }
 type PublicImageResolver interface {
 	URL(ctx context.Context, obj *model.PublicImage) (string, error)
@@ -851,6 +861,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PublicAlbum.Images(childComplexity), true
+	case "PublicAlbum.imagesAfter":
+		if e.ComplexityRoot.PublicAlbum.ImagesAfter == nil {
+			break
+		}
+
+		args, err := ec.field_PublicAlbum_imagesAfter_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.PublicAlbum.ImagesAfter(childComplexity, args["number"].(int)), true
 	case "PublicAlbum.title":
 		if e.ComplexityRoot.PublicAlbum.Title == nil {
 			break
@@ -888,6 +909,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PublicAlbumImage.Number(childComplexity), true
+
+	case "PublicAlbumNewImages.images":
+		if e.ComplexityRoot.PublicAlbumNewImages.Images == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicAlbumNewImages.Images(childComplexity), true
+	case "PublicAlbumNewImages.truncated":
+		if e.ComplexityRoot.PublicAlbumNewImages.Truncated == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicAlbumNewImages.Truncated(childComplexity), true
 
 	case "PublicImage.createdAt":
 		if e.ComplexityRoot.PublicImage.CreatedAt == nil {
@@ -1603,6 +1637,8 @@ func (ec *executionContext) childFields_PublicAlbum(ctx context.Context, field g
 		return ec.fieldContext_PublicAlbum_imageCount(ctx, field)
 	case "truncated":
 		return ec.fieldContext_PublicAlbum_truncated(ctx, field)
+	case "imagesAfter":
+		return ec.fieldContext_PublicAlbum_imagesAfter(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PublicAlbum", field.Name)
 }
@@ -1619,6 +1655,16 @@ func (ec *executionContext) childFields_PublicAlbumImage(ctx context.Context, fi
 		return ec.fieldContext_PublicAlbumImage_number(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PublicAlbumImage", field.Name)
+}
+
+func (ec *executionContext) childFields_PublicAlbumNewImages(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "images":
+		return ec.fieldContext_PublicAlbumNewImages_images(ctx, field)
+	case "truncated":
+		return ec.fieldContext_PublicAlbumNewImages_truncated(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PublicAlbumNewImages", field.Name)
 }
 
 func (ec *executionContext) childFields_PublicImage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -2094,6 +2140,20 @@ func (ec *executionContext) field_Mutation_updateStorageDefinition_args(ctx cont
 		return nil, err
 	}
 	args["input"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_PublicAlbum_imagesAfter_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "number",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["number"] = arg0
 	return args, nil
 }
 
@@ -4576,6 +4636,50 @@ func (ec *executionContext) fieldContext_PublicAlbum_truncated(_ context.Context
 	return graphql.NewScalarFieldContext("PublicAlbum", field, false, false, errors.New("field of type Boolean does not have child fields"))
 }
 
+func (ec *executionContext) _PublicAlbum_imagesAfter(ctx context.Context, field graphql.CollectedField, obj *model.PublicAlbum) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicAlbum_imagesAfter(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.PublicAlbum().ImagesAfter(ctx, obj, fc.Args["number"].(int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.PublicAlbumNewImages) graphql.Marshaler {
+			return ec.marshalNPublicAlbumNewImages2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐPublicAlbumNewImages(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicAlbum_imagesAfter(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "PublicAlbum",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PublicAlbumNewImages(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_PublicAlbum_imagesAfter_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _PublicAlbumImage_image(ctx context.Context, field graphql.CollectedField, obj *model.PublicAlbumImage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -4675,6 +4779,61 @@ func (ec *executionContext) _PublicAlbumImage_number(ctx context.Context, field 
 }
 func (ec *executionContext) fieldContext_PublicAlbumImage_number(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("PublicAlbumImage", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _PublicAlbumNewImages_images(ctx context.Context, field graphql.CollectedField, obj *model.PublicAlbumNewImages) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicAlbumNewImages_images(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Images, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.PublicAlbumImage) graphql.Marshaler {
+			return ec.marshalNPublicAlbumImage2ᚕᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐPublicAlbumImageᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicAlbumNewImages_images(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "PublicAlbumNewImages",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PublicAlbumImage(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _PublicAlbumNewImages_truncated(ctx context.Context, field graphql.CollectedField, obj *model.PublicAlbumNewImages) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicAlbumNewImages_truncated(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Truncated, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicAlbumNewImages_truncated(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicAlbumNewImages", field, false, false, errors.New("field of type Boolean does not have child fields"))
 }
 
 func (ec *executionContext) _PublicImage_id(ctx context.Context, field graphql.CollectedField, obj *model.PublicImage) (ret graphql.Marshaler) {
@@ -9287,33 +9446,69 @@ func (ec *executionContext) _PublicAlbum(ctx context.Context, sel ast.SelectionS
 		case "id":
 			out.Values[i] = ec._PublicAlbum_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "title":
 			out.Values[i] = ec._PublicAlbum_title(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "createdAt":
 			out.Values[i] = ec._PublicAlbum_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "images":
 			out.Values[i] = ec._PublicAlbum_images(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "imageCount":
 			out.Values[i] = ec._PublicAlbum_imageCount(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "truncated":
 			out.Values[i] = ec._PublicAlbum_truncated(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "imagesAfter":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._PublicAlbum_imagesAfter(ctx, field, obj)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.Deferrable != nil {
+				dfs, ok := deferred[field.Deferrable.Label]
+				di := 0
+				if ok {
+					dfs.AddField(field)
+					di = len(dfs.Values) - 1
+				} else {
+					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
+					deferred[field.Deferrable.Label] = dfs
+				}
+				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, dfs)
+				})
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -9362,6 +9557,50 @@ func (ec *executionContext) _PublicAlbumImage(ctx context.Context, sel ast.Selec
 			}
 		case "number":
 			out.Values[i] = ec._PublicAlbumImage_number(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferred), math.MaxInt32)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var publicAlbumNewImagesImplementors = []string{"PublicAlbumNewImages"}
+
+func (ec *executionContext) _PublicAlbumNewImages(ctx context.Context, sel ast.SelectionSet, obj *model.PublicAlbumNewImages) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, publicAlbumNewImagesImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("PublicAlbumNewImages")
+		case "images":
+			out.Values[i] = ec._PublicAlbumNewImages_images(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "truncated":
+			out.Values[i] = ec._PublicAlbumNewImages_truncated(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -11429,6 +11668,20 @@ func (ec *executionContext) marshalNPublicAlbumImage2ᚖgithubᚗcomᚋericlsᚋ
 		return graphql.Null
 	}
 	return ec._PublicAlbumImage(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNPublicAlbumNewImages2githubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐPublicAlbumNewImages(ctx context.Context, sel ast.SelectionSet, v model.PublicAlbumNewImages) graphql.Marshaler {
+	return ec._PublicAlbumNewImages(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNPublicAlbumNewImages2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐPublicAlbumNewImages(ctx context.Context, sel ast.SelectionSet, v *model.PublicAlbumNewImages) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._PublicAlbumNewImages(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNPublicImage2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐPublicImage(ctx context.Context, sel ast.SelectionSet, v *model.PublicImage) graphql.Marshaler {

@@ -13,6 +13,21 @@ type PublicAlbum {
   imageCount: Int!
   "Whether the album has more images than are listed. Only the most recently added are listed then."
   truncated: Boolean!
+  """
+  The images added after the one numbered `number`, oldest first, for a page that already lists
+  the album up to that image and polls for more. Unlike `images`, `imageCount` and `truncated`, it
+  only reads the new images, so an idle poll is cheap. It does not report removed or expired
+  images: load the album again now and then to drop those.
+  """
+  imagesAfter(number: Int!): PublicAlbumNewImages!
+}
+
+"Images added to an album since a given image."
+type PublicAlbumNewImages {
+  "The new images, oldest first. At most as many as `PublicAlbum.images` can list."
+  images: [PublicAlbumImage!]!
+  "Whether more images were added than are listed here. Load the album again to catch up then."
+  truncated: Boolean!
 }
 
 "An image's place in an album. The same image can be in several albums, with a different caption in each."
