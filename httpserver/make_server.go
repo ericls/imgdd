@@ -112,6 +112,7 @@ func MakeServer(
 	// Keyed by organization user, since creating albums needs an API key.
 	createAlbumLimiter := ratelimit.NewRateLimiter(1, 30)
 	go createAlbumLimiter.Cleanup()
+	// Also used by listAlbums, which reads about as much as an edit.
 	albumEditLimiter := ratelimit.NewRateLimiter(5, 60)
 	go albumEditLimiter.Cleanup()
 
@@ -172,6 +173,7 @@ func MakeServer(
 	rootRouter.Handle(apiCreateAlbumPath, makeAPICreateAlbumHandler(conf, identityRepo, imageRepo, createAlbumLimiter))
 	rootRouter.Handle(apiAddImagesToAlbumPath, makeAPIAddImagesToAlbumHandler(conf, identityRepo, imageRepo, albumEditLimiter))
 	rootRouter.Handle(apiRemoveImagesFromAlbumPath, makeAPIRemoveImagesFromAlbumHandler(conf, identityRepo, imageRepo, albumEditLimiter))
+	rootRouter.Handle(apiListAlbumsPath, makeAPIListAlbumsHandler(conf, identityRepo, imageRepo, albumEditLimiter))
 	rootRouter.Handle(apiDocsMarkdownPath, makeAPIDocsMarkdownHandler(conf))
 	rootRouter.Handle(llmsTxtPath, makeLlmsTxtHandler(conf))
 	rootRouter.PathPrefix("/").Handler(appRouter)

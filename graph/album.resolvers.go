@@ -7,9 +7,225 @@ package graph
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"time"
 
+	dm "github.com/ericls/imgdd/domainmodels"
 	"github.com/ericls/imgdd/graph/model"
+	"github.com/ericls/imgdd/identity"
+	"github.com/ericls/imgdd/image"
+	"github.com/ericls/imgdd/utils"
 )
+
+// CreatedBy is the resolver for the createdBy field.
+func (r *albumResolver) CreatedBy(ctx context.Context, obj *model.Album) (*model.OrganizationUser, error) {
+	if obj.CreatedByID == "" {
+		return nil, nil
+	}
+	return LoadersFor(ctx).OrganizationUserLoader.Load(ctx, obj.CreatedByID)
+}
+
+// ImageCount is the resolver for the imageCount field.
+func (r *albumResolver) ImageCount(ctx context.Context, obj *model.Album) (int, error) {
+	if obj.KnownImageCount != nil {
+		return *obj.KnownImageCount, nil
+	}
+	counts, err := r.ImageRepo.CountAlbumImages([]string{obj.ID})
+	if err != nil {
+		return 0, err
+	}
+	return counts[obj.ID], nil
+}
+
+// Images is the resolver for the images field.
+func (r *albumResolver) Images(ctx context.Context, obj *model.Album, afterNumber int, limit int) (*model.AlbumImagesPage, error) {
+	// Album objects are only handed out to viewers who can manage them, so
+	// their images need no further check.
+	if limit < 1 || limit > MaxAlbumImagesPerPage {
+		return nil, fmt.Errorf("limit must be between 1 and %d", MaxAlbumImagesPerPage)
+	}
+	images, more, err := r.ImageRepo.ListAlbumImagesAfter(obj.ID, afterNumber, limit)
+	if err != nil {
+		return nil, err
+	}
+	page := &model.AlbumImagesPage{Images: make([]*model.AlbumImage, len(images)), HasMore: more}
+	for i, entry := range images {
+		page.Images[i] = albumImageModel(entry)
+	}
+	return page, nil
+}
+
+// ViewerCanEdit is the resolver for the viewerCanEdit field.
+func (r *albumResolver) ViewerCanEdit(ctx context.Context, obj *model.Album) (bool, error) {
+	viewer := identity.GetCurrentOrganizationUser(r.ContextUserManager, ctx)
+	album := dm.Album{CreatedById: obj.CreatedByID}
+	return album.CanBeEditedBy(viewer), nil
+}
+
+// Albums is the resolver for the albums field.
+func (r *imageResolver) Albums(ctx context.Context, obj *model.Image) ([]*model.ImageAlbumMembership, error) {
+	viewer := identity.GetCurrentOrganizationUser(r.ContextUserManager, ctx)
+	if viewer == nil {
+		return nil, fmt.Errorf("unauthorized")
+	}
+	memberships, err := r.ImageRepo.ListImageAlbums(obj.ID)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]*model.ImageAlbumMembership, 0, len(memberships))
+	for _, membership := range memberships {
+		if !r.canManageAlbum(viewer, membership.Album) {
+			continue
+		}
+		result = append(result, &model.ImageAlbumMembership{
+			Album:   albumModel(membership.Album),
+			Caption: optionalCaption(membership.Caption),
+			AddedAt: membership.AddedAt,
+			Number:  membership.Number,
+		})
+	}
+	return result, nil
+}
+
+// CreateAlbum is the resolver for the createAlbum field.
+func (r *mutationResolver) CreateAlbum(ctx context.Context, input model.CreateAlbumInput) (*model.Album, error) {
+	viewer := identity.GetCurrentOrganizationUser(r.ContextUserManager, ctx)
+	if viewer == nil {
+		return nil, fmt.Errorf("unauthorized")
+	}
+	title, err := albumTitle(input.Title)
+	if err != nil {
+		return nil, err
+	}
+	album, err := r.ImageRepo.CreateAlbum(title, viewer.Id)
+	if err != nil {
+		return nil, err
+	}
+	return albumModel(album), nil
+}
+
+// UpdateAlbum is the resolver for the updateAlbum field.
+func (r *mutationResolver) UpdateAlbum(ctx context.Context, input model.UpdateAlbumInput) (*model.Album, error) {
+	album, _, err := r.manageableAlbum(ctx, input.ID)
+	if err != nil {
+		return nil, err
+	}
+	title, err := albumTitle(input.Title)
+	if err != nil {
+		return nil, err
+	}
+	updated, err := r.ImageRepo.UpdateAlbumTitle(album.Id, title)
+	if err != nil {
+		return nil, err
+	}
+	if updated == nil {
+		return nil, errAlbumNotFound
+	}
+	return albumModel(updated), nil
+}
+
+// DeleteAlbum is the resolver for the deleteAlbum field.
+func (r *mutationResolver) DeleteAlbum(ctx context.Context, input model.DeleteAlbumInput) (*model.DeleteAlbumResult, error) {
+	album, _, err := r.manageableAlbum(ctx, input.ID)
+	if err != nil {
+		return nil, err
+	}
+	deleted, err := r.ImageRepo.DeleteAlbum(album.Id)
+	if err != nil {
+		return nil, err
+	}
+	if !deleted {
+		return nil, errAlbumNotFound
+	}
+	return &model.DeleteAlbumResult{ID: album.Id}, nil
+}
+
+// AddImagesToAlbum is the resolver for the addImagesToAlbum field.
+func (r *mutationResolver) AddImagesToAlbum(ctx context.Context, input model.AddImagesToAlbumInput) (*model.AddImagesToAlbumResult, error) {
+	album, viewer, err := r.editableAlbum(ctx, input.AlbumID)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(input.Images))
+	for i, entry := range input.Images {
+		ids[i] = entry.ImageID
+	}
+	ids, err = albumImageIds(ids)
+	if err != nil {
+		return nil, err
+	}
+	entries := make([]dm.AlbumImageEntry, len(input.Images))
+	for i, entry := range input.Images {
+		caption, err := albumCaption(utils.SafeDeref(entry.Caption))
+		if err != nil {
+			return nil, err
+		}
+		entries[i] = dm.AlbumImageEntry{ImageId: ids[i], Caption: caption}
+	}
+	added, err := image.AddOwnImagesToAlbum(r.ImageRepo, album, viewer, entries, time.Now())
+	if errors.Is(err, image.ErrAlbumNotFound) {
+		return nil, errAlbumNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &model.AddImagesToAlbumResult{Album: albumModel(album), Added: added}, nil
+}
+
+// RemoveImagesFromAlbum is the resolver for the removeImagesFromAlbum field.
+func (r *mutationResolver) RemoveImagesFromAlbum(ctx context.Context, input model.RemoveImagesFromAlbumInput) (*model.RemoveImagesFromAlbumResult, error) {
+	album, _, err := r.editableAlbum(ctx, input.AlbumID)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := albumImageIds(input.ImageIds)
+	if err != nil {
+		return nil, err
+	}
+	removed, err := r.ImageRepo.RemoveImagesFromAlbum(album.Id, ids)
+	if err != nil {
+		return nil, err
+	}
+	return &model.RemoveImagesFromAlbumResult{Album: albumModel(album), Removed: removed}, nil
+}
+
+// UpdateAlbumImageCaption is the resolver for the updateAlbumImageCaption field.
+func (r *mutationResolver) UpdateAlbumImageCaption(ctx context.Context, input model.UpdateAlbumImageCaptionInput) (*model.AlbumImage, error) {
+	album, _, err := r.editableAlbum(ctx, input.AlbumID)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := albumImageIds([]string{input.ImageID})
+	if err != nil {
+		return nil, err
+	}
+	caption, err := albumCaption(input.Caption)
+	if err != nil {
+		return nil, err
+	}
+	found, err := r.ImageRepo.UpdateAlbumImageCaption(album.Id, ids[0], caption)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, fmt.Errorf("image %s is not in the album", input.ImageID)
+	}
+	memberships, err := r.ImageRepo.ListImageAlbums(ids[0])
+	if err != nil {
+		return nil, err
+	}
+	img, err := r.ImageRepo.GetImageById(ids[0])
+	if err != nil || img == nil {
+		return nil, fmt.Errorf("image %s not found", input.ImageID)
+	}
+	for _, membership := range memberships {
+		if membership.Album.Id == album.Id {
+			return albumImageModel(&dm.AlbumImage{Image: img, Caption: membership.Caption, AddedAt: membership.AddedAt, Number: membership.Number}), nil
+		}
+	}
+	return nil, fmt.Errorf("image %s is not in the album", input.ImageID)
+}
 
 // ImagesAfter is the resolver for the imagesAfter field.
 func (r *publicAlbumResolver) ImagesAfter(ctx context.Context, obj *model.PublicAlbum, number int) (*model.PublicAlbumNewImages, error) {
@@ -56,7 +272,84 @@ func (r *queryResolver) PublicAlbum(ctx context.Context, id string) (*model.Publ
 	return result, nil
 }
 
+// Albums is the resolver for the albums field.
+func (r *viewerResolver) Albums(ctx context.Context, obj *model.Viewer, filters *model.AlbumFilterInput, after *string, first int) (*model.AlbumsResult, error) {
+	viewer := identity.GetCurrentOrganizationUser(r.ContextUserManager, ctx)
+	if viewer == nil {
+		return nil, fmt.Errorf("unauthorized")
+	}
+	if first < 1 || first > MaxAlbumsPerPage {
+		return nil, fmt.Errorf("first must be between 1 and %d", MaxAlbumsPerPage)
+	}
+	listFilters := image.ListAlbumsFilters{}
+	if filters != nil && filters.CreatedBy != nil {
+		creator := r.IdentityRepo.GetOrganizationUserById(*filters.CreatedBy)
+		if creator == nil || !viewer.CanManage(creator) {
+			return nil, fmt.Errorf("unauthorized")
+		}
+		listFilters.CreatedById = creator.Id
+	} else if !viewer.IsSiteOwner() {
+		listFilters.CreatedById = viewer.Id
+	}
+	var cursor *image.AlbumCursor
+	if after != nil {
+		decoded, err := image.DecodeAlbumCursor(*after)
+		if err != nil {
+			return nil, err
+		}
+		cursor = decoded
+	}
+	albums, more, err := r.ImageRepo.ListAlbums(listFilters, cursor, first)
+	if err != nil {
+		return nil, err
+	}
+	total, err := r.ImageRepo.CountAlbums(listFilters)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(albums))
+	for i, album := range albums {
+		ids[i] = album.Id
+	}
+	counts, err := r.ImageRepo.CountAlbumImages(ids)
+	if err != nil {
+		return nil, err
+	}
+	result := &model.AlbumsResult{Albums: make([]*model.Album, len(albums)), TotalCount: total, HasNextPage: more}
+	for i, album := range albums {
+		result.Albums[i] = albumModel(album)
+		count := counts[album.Id]
+		result.Albums[i].KnownImageCount = &count
+	}
+	if len(albums) > 0 {
+		last := albums[len(albums)-1]
+		end := image.EncodeAlbumCursor(image.AlbumCursor{CreatedAt: last.CreatedAt, Id: last.Id})
+		result.EndCursor = &end
+	}
+	return result, nil
+}
+
+// Album is the resolver for the album field.
+func (r *viewerResolver) Album(ctx context.Context, obj *model.Viewer, id string) (*model.Album, error) {
+	album, _, err := r.manageableAlbum(ctx, id)
+	if errors.Is(err, errAlbumNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return albumModel(album), nil
+}
+
+// Album returns AlbumResolver implementation.
+func (r *Resolver) Album() AlbumResolver { return &albumResolver{r} }
+
+// Mutation returns MutationResolver implementation.
+func (r *Resolver) Mutation() MutationResolver { return &mutationResolver{r} }
+
 // PublicAlbum returns PublicAlbumResolver implementation.
 func (r *Resolver) PublicAlbum() PublicAlbumResolver { return &publicAlbumResolver{r} }
 
+type albumResolver struct{ *Resolver }
+type mutationResolver struct{ *Resolver }
 type publicAlbumResolver struct{ *Resolver }

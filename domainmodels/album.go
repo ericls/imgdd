@@ -5,6 +5,10 @@ import "time"
 // AlbumMaxTitleLength is the maximum length of an album title, in characters.
 const AlbumMaxTitleLength = 255
 
+// AlbumMaxImagesPerChange caps how many images one call adds to or removes
+// from an album.
+const AlbumMaxImagesPerChange = 100
+
 // ImageMaxCaptionLength is the maximum length of an image's caption in an
 // album, in characters.
 const ImageMaxCaptionLength = 2000
@@ -20,17 +24,38 @@ const ImageMaxCaptionLength = 2000
 //   - Add: only the owner. Uploading into the album adds the new image;
 //     adding an existing image also requires owning that image, so nobody can
 //     put someone else's image on their album page.
-//   - Remove: only the owner. Removing an image from an album never deletes
-//     the image, and deleting an album never deletes its images.
+//   - Remove, and edit an image's caption in the album: only the owner.
+//     Removing an image from an album never deletes the image.
+//   - Rename and delete: whoever can manage the owner (OrganizationUser.
+//     CanManage: the owner, their organization's admins, the site owner).
+//     Deleting an album never deletes its images.
 //
-// Id is internal and must never be exposed; Identifier is the only external
-// handle.
+// Identifier is the capability: it opens the album page, so it must never
+// appear in the URL of any page but that one. Id is internal. The
+// authenticated API exposes it to address albums when managing them, which
+// is safe since it does not open the album page.
 type Album struct {
 	Id          string
 	Identifier  string
 	Title       string
 	CreatedById string
 	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+// CanBeEditedBy reports whether ou may add and remove the album's images and
+// edit their captions there: only the album's creator.
+func (a *Album) CanBeEditedBy(ou *OrganizationUser) bool {
+	return ou != nil && a.CreatedById == ou.Id
+}
+
+// AlbumMembership is an album an image is in, with the image's caption,
+// time added and number there.
+type AlbumMembership struct {
+	Album   *Album
+	Caption string
+	AddedAt time.Time
+	Number  int
 }
 
 // AlbumImageEntry is an image to add to an album, with its caption there.

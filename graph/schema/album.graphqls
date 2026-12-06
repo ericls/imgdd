@@ -48,3 +48,150 @@ type PublicAlbumImage {
 extend type Query {
   publicAlbum(id: ID!): PublicAlbum
 }
+
+"""
+An album as seen by those who can manage it: its creator, the creator's organization admins and the
+site owner. Unlike PublicAlbum, it is addressed by its internal id, which does not open the album
+page and so can safely appear in URLs.
+"""
+type Album {
+  "The album's internal id, for managing it. It does not open the album page."
+  id: ID!
+  """
+  The album's public identifier. Anyone holding it can view the album at /albums/<identifier>, so treat
+  it as a secret link: show it to the owner, but never put it in the URL of any other page. The HTTP
+  API calls it the album's id.
+  """
+  identifier: String!
+  title: String!
+  createdAt: Time!
+  updatedAt: Time!
+  createdBy: OrganizationUser
+  "How many live images the album has."
+  imageCount: Int!
+  """
+  The album's live images in album order, starting after the image numbered `afterNumber` (0 for
+  the start), at most `limit` of them (up to 100).
+  """
+  images(afterNumber: Int! = 0, limit: Int! = 50): AlbumImagesPage!
+  "Whether the viewer may add and remove images and edit their captions: only the album's creator."
+  viewerCanEdit: Boolean!
+}
+
+"An image's place in an album, as its owner sees it."
+type AlbumImage {
+  image: Image!
+  "Describes the image in this album."
+  caption: String
+  addedAt: Time!
+  "The image's number in the album. See PublicAlbumImage.number."
+  number: Int!
+}
+
+type AlbumImagesPage {
+  images: [AlbumImage!]!
+  "Whether there are more images after these."
+  hasMore: Boolean!
+}
+
+"An album an image is in, with the image's caption there."
+type ImageAlbumMembership {
+  album: Album!
+  caption: String
+  addedAt: Time!
+  number: Int!
+}
+
+extend type Image {
+  "The albums this image is in that the viewer can manage, in the order it was added to them."
+  albums: [ImageAlbumMembership!]!
+}
+
+input AlbumFilterInput {
+  "Only albums created by this organization user."
+  createdBy: ID
+}
+
+type AlbumsResult {
+  "Albums, newest first."
+  albums: [Album!]!
+  totalCount: Int!
+  hasNextPage: Boolean!
+  "Pass as `after` for the next page."
+  endCursor: String
+}
+
+extend type Viewer {
+  """
+  Albums, newest first: your own, another user's with filters.createdBy when you can manage them,
+  or everyone's for the site owner when no filter is given.
+  """
+  albums(filters: AlbumFilterInput, after: String, first: Int! = 20): AlbumsResult! @isAuthenticated
+  "An album you can manage, by its internal id."
+  album(id: ID!): Album @isAuthenticated
+}
+
+input CreateAlbumInput {
+  title: String!
+}
+
+input UpdateAlbumInput {
+  id: ID!
+  title: String!
+}
+
+input DeleteAlbumInput {
+  id: ID!
+}
+
+type DeleteAlbumResult {
+  id: ID!
+}
+
+input AlbumImageEntryInput {
+  imageId: ID!
+  caption: String
+}
+
+input AddImagesToAlbumInput {
+  albumId: ID!
+  "Your own live images, added at the end of the album in this order. Images already in it are left as they are."
+  images: [AlbumImageEntryInput!]!
+}
+
+type AddImagesToAlbumResult {
+  album: Album!
+  added: Int!
+}
+
+input RemoveImagesFromAlbumInput {
+  albumId: ID!
+  imageIds: [ID!]!
+}
+
+type RemoveImagesFromAlbumResult {
+  album: Album!
+  removed: Int!
+}
+
+input UpdateAlbumImageCaptionInput {
+  albumId: ID!
+  imageId: ID!
+  "The new caption; empty to remove it."
+  caption: String!
+}
+
+extend type Mutation {
+  "Creates an album owned by the viewer."
+  createAlbum(input: CreateAlbumInput!): Album! @isAuthenticated
+  "Renames an album. Allowed to whoever can manage its creator."
+  updateAlbum(input: UpdateAlbumInput!): Album! @isAuthenticated
+  "Deletes an album; its images are kept. Allowed to whoever can manage its creator."
+  deleteAlbum(input: DeleteAlbumInput!): DeleteAlbumResult! @isAuthenticated
+  "Adds images to an album. Only its creator, and only their own live images."
+  addImagesToAlbum(input: AddImagesToAlbumInput!): AddImagesToAlbumResult! @isAuthenticated
+  "Removes images from an album; the images are kept. Only its creator."
+  removeImagesFromAlbum(input: RemoveImagesFromAlbumInput!): RemoveImagesFromAlbumResult! @isAuthenticated
+  "Sets an image's caption in an album. Only the album's creator."
+  updateAlbumImageCaption(input: UpdateAlbumImageCaptionInput!): AlbumImage! @isAuthenticated
+}

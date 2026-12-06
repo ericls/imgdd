@@ -5,6 +5,7 @@ var MakeAPICreateImagesHandler = makeAPICreateImagesHandler
 var MakeAPICreateAlbumHandler = makeAPICreateAlbumHandler
 var MakeAPIAddImagesToAlbumHandler = makeAPIAddImagesToAlbumHandler
 var MakeAPIRemoveImagesFromAlbumHandler = makeAPIRemoveImagesFromAlbumHandler
+var MakeAPIListAlbumsHandler = makeAPIListAlbumsHandler
 var MakeAppHandler = makeAppHandler
 var WithTemplateFS = withTemplateFS
 var WithGoogleAnalyticsID = withGoogleAnalyticsID

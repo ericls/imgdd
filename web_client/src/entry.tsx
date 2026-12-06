@@ -127,6 +127,26 @@ const router = createBrowserRouter([
         },
       },
       {
+        path: routeSegments.albums,
+        lazy: async () => {
+          const { ListAlbums } =
+            await import("~src/profile/pages/albums/listAlbums");
+          return {
+            element: <ListAlbums />,
+          };
+        },
+      },
+      {
+        path: `${routeSegments.albums}/:albumId`,
+        lazy: async () => {
+          const { ManageAlbum } =
+            await import("~src/profile/pages/albums/manageAlbum");
+          return {
+            element: <ManageAlbum />,
+          };
+        },
+      },
+      {
         path: routeSegments.apiKeys,
         lazy: async () => {
           const { APIKeys } =

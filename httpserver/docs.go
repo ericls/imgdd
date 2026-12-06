@@ -62,6 +62,7 @@ func renderAPIDocsMarkdown(urls docsURLs) string {
 		"{{MAX_TITLE}}", strconv.Itoa(domainmodels.AlbumMaxTitleLength),
 		"{{MAX_ALBUM_BODY_MIB}}", strconv.Itoa(apiMaxAlbumImagesBodyBytes>>20),
 		"{{MAX_ALBUM_IMAGES}}", strconv.Itoa(apiMaxAlbumImagesPerRequest),
+		"{{LIST_ALBUMS_PAGE}}", strconv.Itoa(apiListAlbumsPageSize),
 	).Replace(apiDocsMarkdown)
 }
 
@@ -71,7 +72,7 @@ func renderLlmsTxt(urls docsURLs) string {
 	return "# imgdd\n\n" +
 		"> Self-hosted image hosting with an HTTP API. AI agents can upload screenshots into a live album page that a person watches while the agent works.\n\n" +
 		"## Docs\n\n" +
-		"- [HTTP API](" + urls.API + apiDocsMarkdownPath + "): authentication, createAlbum, createImages, addImagesToAlbum, removeImagesFromAlbum, error codes, and a quick start for agents sharing screenshots\n"
+		"- [HTTP API](" + urls.API + apiDocsMarkdownPath + "): authentication, createAlbum, createImages, addImagesToAlbum, removeImagesFromAlbum, listAlbums, error codes, and a quick start for agents sharing screenshots\n"
 }
 
 func serveText(conf *HttpServerConfigDef, contentType string, render func(docsURLs) string) http.HandlerFunc {

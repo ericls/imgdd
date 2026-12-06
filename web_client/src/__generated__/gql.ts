@@ -32,6 +32,14 @@ type Documents = {
     "\n  mutation ApplyBlur($input: ApplyBlurInput!) {\n    applyBlur(input: $input) {\n      image {\n        id\n        url\n        name\n        identifier\n        nominalWidth\n        nominalHeight\n        nominalByteSize\n        MIMEType\n        parent {\n          id\n          name\n        }\n        changes\n      }\n    }\n  }\n": typeof types.ApplyBlurDocument,
     "\nquery Auth {\n  viewer {\n    id\n    organizationUser {\n      id\n      user {\n        id\n        email\n        name\n      }\n    }\n    hasAdminAccess: hasPermission(permission: AdminAccess)\n    hasSiteOwnerAccess: hasPermission(permission: SiteOwnerAccess)\n    uploadLimitBytes\n  }\n}\n": typeof types.AuthDocument,
     "\nmutation Logout {\n  logout {\n    viewer {\n    id\n    organizationUser {\n      id\n      user {\n        id\n        email\n        name\n      }\n    }\n    hasAdminAccess: hasPermission(permission: AdminAccess)\n    hasSiteOwnerAccess: hasPermission(permission: SiteOwnerAccess)\n    uploadLimitBytes\n  }\n  }\n}\n": typeof types.LogoutDocument,
+    "\n  query ProfileAlbums($after: String, $first: Int!) {\n    viewer {\n      id\n      albums(after: $after, first: $first) {\n        albums {\n          id\n          identifier\n          title\n          createdAt\n          imageCount\n        }\n        totalCount\n        hasNextPage\n        endCursor\n      }\n    }\n  }\n": typeof types.ProfileAlbumsDocument,
+    "\n  mutation CreateAlbum($input: CreateAlbumInput!) {\n    createAlbum(input: $input) {\n      id\n    }\n  }\n": typeof types.CreateAlbumDocument,
+    "\n  query ManageAlbum($id: ID!, $afterNumber: Int!, $limit: Int!) {\n    viewer {\n      id\n      album(id: $id) {\n        id\n        identifier\n        title\n        createdAt\n        imageCount\n        viewerCanEdit\n        createdBy {\n          id\n        }\n        images(afterNumber: $afterNumber, limit: $limit) {\n          images {\n            number\n            caption\n            addedAt\n            image {\n              id\n              url\n              name\n            }\n          }\n          hasMore\n        }\n      }\n    }\n  }\n": typeof types.ManageAlbumDocument,
+    "\n  mutation UpdateAlbum($input: UpdateAlbumInput!) {\n    updateAlbum(input: $input) {\n      id\n      title\n    }\n  }\n": typeof types.UpdateAlbumDocument,
+    "\n  mutation DeleteAlbum($input: DeleteAlbumInput!) {\n    deleteAlbum(input: $input) {\n      id\n    }\n  }\n": typeof types.DeleteAlbumDocument,
+    "\n  mutation AddImagesToAlbum($input: AddImagesToAlbumInput!) {\n    addImagesToAlbum(input: $input) {\n      added\n    }\n  }\n": typeof types.AddImagesToAlbumDocument,
+    "\n  mutation RemoveImagesFromAlbum($input: RemoveImagesFromAlbumInput!) {\n    removeImagesFromAlbum(input: $input) {\n      removed\n    }\n  }\n": typeof types.RemoveImagesFromAlbumDocument,
+    "\n  mutation UpdateAlbumImageCaption($input: UpdateAlbumImageCaptionInput!) {\n    updateAlbumImageCaption(input: $input) {\n      number\n      caption\n    }\n  }\n": typeof types.UpdateAlbumImageCaptionDocument,
     "\n  query APIKeys {\n    viewer {\n      id\n      apiKeys {\n        id\n        name\n        keyPrefix\n        createdAt\n        lastUsedAt\n      }\n    }\n  }\n": typeof types.ApiKeysDocument,
     "\n  mutation CreateAPIKey($input: CreateAPIKeyInput!) {\n    createAPIKey(input: $input) {\n      apiKey {\n        id\n      }\n      secret\n    }\n  }\n": typeof types.CreateApiKeyDocument,
     "\n  mutation RevokeAPIKey($input: RevokeAPIKeyInput!) {\n    revokeAPIKey(input: $input) {\n      id\n    }\n  }\n": typeof types.RevokeApiKeyDocument,
@@ -63,6 +71,14 @@ const documents: Documents = {
     "\n  mutation ApplyBlur($input: ApplyBlurInput!) {\n    applyBlur(input: $input) {\n      image {\n        id\n        url\n        name\n        identifier\n        nominalWidth\n        nominalHeight\n        nominalByteSize\n        MIMEType\n        parent {\n          id\n          name\n        }\n        changes\n      }\n    }\n  }\n": types.ApplyBlurDocument,
     "\nquery Auth {\n  viewer {\n    id\n    organizationUser {\n      id\n      user {\n        id\n        email\n        name\n      }\n    }\n    hasAdminAccess: hasPermission(permission: AdminAccess)\n    hasSiteOwnerAccess: hasPermission(permission: SiteOwnerAccess)\n    uploadLimitBytes\n  }\n}\n": types.AuthDocument,
     "\nmutation Logout {\n  logout {\n    viewer {\n    id\n    organizationUser {\n      id\n      user {\n        id\n        email\n        name\n      }\n    }\n    hasAdminAccess: hasPermission(permission: AdminAccess)\n    hasSiteOwnerAccess: hasPermission(permission: SiteOwnerAccess)\n    uploadLimitBytes\n  }\n  }\n}\n": types.LogoutDocument,
+    "\n  query ProfileAlbums($after: String, $first: Int!) {\n    viewer {\n      id\n      albums(after: $after, first: $first) {\n        albums {\n          id\n          identifier\n          title\n          createdAt\n          imageCount\n        }\n        totalCount\n        hasNextPage\n        endCursor\n      }\n    }\n  }\n": types.ProfileAlbumsDocument,
+    "\n  mutation CreateAlbum($input: CreateAlbumInput!) {\n    createAlbum(input: $input) {\n      id\n    }\n  }\n": types.CreateAlbumDocument,
+    "\n  query ManageAlbum($id: ID!, $afterNumber: Int!, $limit: Int!) {\n    viewer {\n      id\n      album(id: $id) {\n        id\n        identifier\n        title\n        createdAt\n        imageCount\n        viewerCanEdit\n        createdBy {\n          id\n        }\n        images(afterNumber: $afterNumber, limit: $limit) {\n          images {\n            number\n            caption\n            addedAt\n            image {\n              id\n              url\n              name\n            }\n          }\n          hasMore\n        }\n      }\n    }\n  }\n": types.ManageAlbumDocument,
+    "\n  mutation UpdateAlbum($input: UpdateAlbumInput!) {\n    updateAlbum(input: $input) {\n      id\n      title\n    }\n  }\n": types.UpdateAlbumDocument,
+    "\n  mutation DeleteAlbum($input: DeleteAlbumInput!) {\n    deleteAlbum(input: $input) {\n      id\n    }\n  }\n": types.DeleteAlbumDocument,
+    "\n  mutation AddImagesToAlbum($input: AddImagesToAlbumInput!) {\n    addImagesToAlbum(input: $input) {\n      added\n    }\n  }\n": types.AddImagesToAlbumDocument,
+    "\n  mutation RemoveImagesFromAlbum($input: RemoveImagesFromAlbumInput!) {\n    removeImagesFromAlbum(input: $input) {\n      removed\n    }\n  }\n": types.RemoveImagesFromAlbumDocument,
+    "\n  mutation UpdateAlbumImageCaption($input: UpdateAlbumImageCaptionInput!) {\n    updateAlbumImageCaption(input: $input) {\n      number\n      caption\n    }\n  }\n": types.UpdateAlbumImageCaptionDocument,
     "\n  query APIKeys {\n    viewer {\n      id\n      apiKeys {\n        id\n        name\n        keyPrefix\n        createdAt\n        lastUsedAt\n      }\n    }\n  }\n": types.ApiKeysDocument,
     "\n  mutation CreateAPIKey($input: CreateAPIKeyInput!) {\n    createAPIKey(input: $input) {\n      apiKey {\n        id\n      }\n      secret\n    }\n  }\n": types.CreateApiKeyDocument,
     "\n  mutation RevokeAPIKey($input: RevokeAPIKeyInput!) {\n    revokeAPIKey(input: $input) {\n      id\n    }\n  }\n": types.RevokeApiKeyDocument,
@@ -162,6 +178,38 @@ export function gql(source: "\nquery Auth {\n  viewer {\n    id\n    organizatio
  * The gql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function gql(source: "\nmutation Logout {\n  logout {\n    viewer {\n    id\n    organizationUser {\n      id\n      user {\n        id\n        email\n        name\n      }\n    }\n    hasAdminAccess: hasPermission(permission: AdminAccess)\n    hasSiteOwnerAccess: hasPermission(permission: SiteOwnerAccess)\n    uploadLimitBytes\n  }\n  }\n}\n"): (typeof documents)["\nmutation Logout {\n  logout {\n    viewer {\n    id\n    organizationUser {\n      id\n      user {\n        id\n        email\n        name\n      }\n    }\n    hasAdminAccess: hasPermission(permission: AdminAccess)\n    hasSiteOwnerAccess: hasPermission(permission: SiteOwnerAccess)\n    uploadLimitBytes\n  }\n  }\n}\n"];
+/**
+ * The gql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function gql(source: "\n  query ProfileAlbums($after: String, $first: Int!) {\n    viewer {\n      id\n      albums(after: $after, first: $first) {\n        albums {\n          id\n          identifier\n          title\n          createdAt\n          imageCount\n        }\n        totalCount\n        hasNextPage\n        endCursor\n      }\n    }\n  }\n"): (typeof documents)["\n  query ProfileAlbums($after: String, $first: Int!) {\n    viewer {\n      id\n      albums(after: $after, first: $first) {\n        albums {\n          id\n          identifier\n          title\n          createdAt\n          imageCount\n        }\n        totalCount\n        hasNextPage\n        endCursor\n      }\n    }\n  }\n"];
+/**
+ * The gql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function gql(source: "\n  mutation CreateAlbum($input: CreateAlbumInput!) {\n    createAlbum(input: $input) {\n      id\n    }\n  }\n"): (typeof documents)["\n  mutation CreateAlbum($input: CreateAlbumInput!) {\n    createAlbum(input: $input) {\n      id\n    }\n  }\n"];
+/**
+ * The gql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function gql(source: "\n  query ManageAlbum($id: ID!, $afterNumber: Int!, $limit: Int!) {\n    viewer {\n      id\n      album(id: $id) {\n        id\n        identifier\n        title\n        createdAt\n        imageCount\n        viewerCanEdit\n        createdBy {\n          id\n        }\n        images(afterNumber: $afterNumber, limit: $limit) {\n          images {\n            number\n            caption\n            addedAt\n            image {\n              id\n              url\n              name\n            }\n          }\n          hasMore\n        }\n      }\n    }\n  }\n"): (typeof documents)["\n  query ManageAlbum($id: ID!, $afterNumber: Int!, $limit: Int!) {\n    viewer {\n      id\n      album(id: $id) {\n        id\n        identifier\n        title\n        createdAt\n        imageCount\n        viewerCanEdit\n        createdBy {\n          id\n        }\n        images(afterNumber: $afterNumber, limit: $limit) {\n          images {\n            number\n            caption\n            addedAt\n            image {\n              id\n              url\n              name\n            }\n          }\n          hasMore\n        }\n      }\n    }\n  }\n"];
+/**
+ * The gql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function gql(source: "\n  mutation UpdateAlbum($input: UpdateAlbumInput!) {\n    updateAlbum(input: $input) {\n      id\n      title\n    }\n  }\n"): (typeof documents)["\n  mutation UpdateAlbum($input: UpdateAlbumInput!) {\n    updateAlbum(input: $input) {\n      id\n      title\n    }\n  }\n"];
+/**
+ * The gql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function gql(source: "\n  mutation DeleteAlbum($input: DeleteAlbumInput!) {\n    deleteAlbum(input: $input) {\n      id\n    }\n  }\n"): (typeof documents)["\n  mutation DeleteAlbum($input: DeleteAlbumInput!) {\n    deleteAlbum(input: $input) {\n      id\n    }\n  }\n"];
+/**
+ * The gql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function gql(source: "\n  mutation AddImagesToAlbum($input: AddImagesToAlbumInput!) {\n    addImagesToAlbum(input: $input) {\n      added\n    }\n  }\n"): (typeof documents)["\n  mutation AddImagesToAlbum($input: AddImagesToAlbumInput!) {\n    addImagesToAlbum(input: $input) {\n      added\n    }\n  }\n"];
+/**
+ * The gql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function gql(source: "\n  mutation RemoveImagesFromAlbum($input: RemoveImagesFromAlbumInput!) {\n    removeImagesFromAlbum(input: $input) {\n      removed\n    }\n  }\n"): (typeof documents)["\n  mutation RemoveImagesFromAlbum($input: RemoveImagesFromAlbumInput!) {\n    removeImagesFromAlbum(input: $input) {\n      removed\n    }\n  }\n"];
+/**
+ * The gql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function gql(source: "\n  mutation UpdateAlbumImageCaption($input: UpdateAlbumImageCaptionInput!) {\n    updateAlbumImageCaption(input: $input) {\n      number\n      caption\n    }\n  }\n"): (typeof documents)["\n  mutation UpdateAlbumImageCaption($input: UpdateAlbumImageCaptionInput!) {\n    updateAlbumImageCaption(input: $input) {\n      number\n      caption\n    }\n  }\n"];
 /**
  * The gql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

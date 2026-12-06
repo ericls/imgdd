@@ -22,3 +22,18 @@ type PublicAlbumImage struct {
 	AddedAt time.Time    `json:"addedAt"`
 	Number  int          `json:"number"`
 }
+
+// Album is an album as seen by those who can manage it.
+type Album struct {
+	ID         string    `json:"id"`
+	Identifier string    `json:"identifier"`
+	Title      string    `json:"title"`
+	CreatedAt  time.Time `json:"createdAt"`
+	UpdatedAt  time.Time `json:"updatedAt"`
+	// CreatedByID is the creator's organization user id, for resolving
+	// createdBy and permissions. It is not part of the schema.
+	CreatedByID string `json:"-"`
+	// KnownImageCount is the album's image count when it was fetched along
+	// with the album, saving imageCount a query. It is not part of the schema.
+	KnownImageCount *int `json:"-"`
+}

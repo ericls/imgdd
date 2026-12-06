@@ -1,6 +1,10 @@
 import React from "react";
 import { Navigate, Outlet } from "react-router";
-import { PiImages as ImagesIcon, PiKey as KeyIcon } from "react-icons/pi";
+import {
+  PiBooks as AlbumsIcon,
+  PiImages as ImagesIcon,
+  PiKey as KeyIcon,
+} from "react-icons/pi";
 import { DashboardLayout } from "~src/common/layout/dashboardLayout";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "~src/lib/auth";
@@ -22,6 +26,13 @@ export function ProfileLayout() {
             icon: <ImagesIcon />,
             active: (location: { pathname: string }) =>
               location.pathname.startsWith("/profile/images"),
+          },
+          {
+            title: t("profile.nav.albums"),
+            to: routes.profile.albums,
+            icon: <AlbumsIcon />,
+            active: (location: { pathname: string }) =>
+              location.pathname.startsWith(routes.profile.albums),
           },
           {
             title: t("profile.nav.apiKeys"),

@@ -25,7 +25,7 @@ const apiRemoveImagesFromAlbumPath = "/api/v1/removeImagesFromAlbum"
 
 // apiMaxAlbumImagesPerRequest caps how many images one add or remove call
 // accepts.
-const apiMaxAlbumImagesPerRequest = 100
+const apiMaxAlbumImagesPerRequest = domainmodels.AlbumMaxImagesPerChange
 
 // apiMaxAlbumImagesBodyBytes caps the add/remove request body. It is a
 // limit on bytes, while captions are limited in characters: a full call of
@@ -338,7 +338,6 @@ func makeAPIAddImagesToAlbumHandler(
 		// Each image's id and caption are read together, so a caption can
 		// only ever describe the image it was sent with.
 		parser := albumImageIdParser{}
-		ids := make([]string, len(req.Images))
 		entries := make([]domainmodels.AlbumImageEntry, len(req.Images))
 		captionTooLong := false
 		for i, img := range req.Images {
@@ -351,7 +350,6 @@ func makeAPIAddImagesToAlbumHandler(
 			if utf8.RuneCountInString(caption) > domainmodels.ImageMaxCaptionLength {
 				captionTooLong = true
 			}
-			ids[i] = id
 			entries[i] = domainmodels.AlbumImageEntry{ImageId: id, Caption: caption}
 		}
 		if captionTooLong {
@@ -359,29 +357,12 @@ func makeAPIAddImagesToAlbumHandler(
 			return
 		}
 
-		images, err := imageRepo.GetImagesByIds(ids)
-		if err != nil {
-			httpLogger.Error().Err(err).Msg("Unable to get images")
-			writeAPIError(w, http.StatusInternalServerError, "internal_error", "Internal error")
+		added, err := image.AddOwnImagesToAlbum(imageRepo, album, orgUser, entries, time.Now())
+		var notAddable *image.ImageNotAddableError
+		if errors.As(err, &notAddable) {
+			writeAPIError(w, http.StatusNotFound, "image_not_found", "Image "+notAddable.ImageId+" not found")
 			return
 		}
-		// Live images only: an expired image would never show in the album.
-		now := time.Now()
-		owned := make(map[string]bool, len(images))
-		for _, img := range images {
-			if img != nil && img.CreatedById == orgUser.Id && !img.IsExpiredAt(now) {
-				owned[img.Id] = true
-			}
-		}
-		for _, id := range ids {
-			// Someone else's image is reported the same as a missing one.
-			if !owned[id] {
-				writeAPIError(w, http.StatusNotFound, "image_not_found", "Image "+id+" not found")
-				return
-			}
-		}
-
-		added, err := imageRepo.AddImagesToAlbum(album.Id, entries, orgUser.Id)
 		if errors.Is(err, image.ErrCaptionTooLong) {
 			// The handler checks captions first; this only guards against the
 			// two checks drifting apart.
