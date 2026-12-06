@@ -85,8 +85,8 @@ func TestLlmsTxt(t *testing.T) {
 	require.Contains(t, res.Body.String(), "addImagesToAlbum, removeImagesFromAlbum")
 }
 
-// Every error code the API can return must be documented, both in the
-// markdown reference and on the web client's docs page.
+// Every error code the API can return must be documented in the markdown
+// reference, which the web client's /docs/api page renders.
 func TestAPIDocsListEveryErrorCode(t *testing.T) {
 	codePattern := regexp.MustCompile(`(?:writeAPIError\(w, [^,]+, |newUploadError\([^,]+, |Code: )"([a-z_]+)"`)
 	codes := map[string]bool{}
@@ -116,10 +116,7 @@ func TestAPIDocsListEveryErrorCode(t *testing.T) {
 
 	markdown, err := os.ReadFile("docs/api.md")
 	require.NoError(t, err)
-	webDocs, err := os.ReadFile("../web_client/src/app/pages/apiDocs.tsx")
-	require.NoError(t, err)
 	for _, code := range sorted {
 		require.True(t, strings.Contains(string(markdown), "| `"+code+"` |"), "docs/api.md is missing error code %s", code)
-		require.True(t, strings.Contains(string(webDocs), `"`+code+`"`), "apiDocs.tsx is missing error code %s", code)
 	}
 }
