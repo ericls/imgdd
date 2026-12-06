@@ -64,7 +64,7 @@ An album's link is what grants access to it, so imgdd keeps it out of search eng
 
 ### Prerequisites
 
-- Go 1.25+
+- Go 1.26+
 - Node.js 20 (for the frontend)
 - Docker & Docker Compose (for local services)
 - [lefthook](https://github.com/evilmartians/lefthook) (for pre-commit hooks)

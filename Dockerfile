@@ -21,7 +21,7 @@ RUN pnpm run build
 # -----------------------------------------------------
 # 2) BACKEND BUILD STAGE (WITH EMBEDDED FRONTEND FILES)
 # -----------------------------------------------------
-FROM --platform=$BUILDPLATFORM golang:1.25-alpine AS server-build
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS server-build
 ARG GIT_REV
 ARG GIT_HASH
 WORKDIR /code/imgdd

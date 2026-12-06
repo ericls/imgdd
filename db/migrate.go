@@ -2,7 +2,12 @@ package db
 
 import (
 	"embed"
-	"os/exec"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
 
 	"github.com/ericls/imgdd/logging"
 
@@ -55,14 +60,50 @@ func MigrateToVersion(conf *DBConfigDef, version uint) {
 	}
 }
 
+var migrationFileRe = regexp.MustCompile(`^(\d+)_.+\.(up|down)\.sql$`)
+
+// CreateMigration is used in development to create a new, empty pair of
+// sequential migration files in db/migrations (run from the project root).
+// It writes the same names as `migrate create -ext sql -seq`, without
+// depending on the migrate CLI and every database driver it links in.
 func CreateMigration(name string) {
-	// This is used in development to create a new migration file
-	cmd := exec.Command("go", "run", "github.com/golang-migrate/migrate/v4/cmd/migrate", "create", "-ext", "sql", "-dir", "db/migrations", "-seq", name)
-	cmd.Dir = "." // relative to project root (where go.mod is)
-	out, err := cmd.Output()
+	up, down, err := createMigrationFiles(filepath.Join("db", "migrations"), name)
 	if err != nil {
 		logger.Panic().Err(err).Msg("Could not create migration")
-	} else {
-		logger.Info().Str("Event", "Migration created").Msg(string(out))
 	}
+	logger.Info().Str("Event", "Migration created").Str("up", up).Str("down", down).Send()
+}
+
+func createMigrationFiles(dir, name string) (string, string, error) {
+	if name == "" || strings.ContainsAny(name, `/\`) {
+		return "", "", fmt.Errorf("invalid migration name %q", name)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", "", err
+	}
+	var last uint64
+	for _, e := range entries {
+		m := migrationFileRe.FindStringSubmatch(e.Name())
+		if m == nil {
+			continue
+		}
+		n, err := strconv.ParseUint(m[1], 10, 64)
+		if err != nil {
+			return "", "", fmt.Errorf("parse migration version of %s: %w", e.Name(), err)
+		}
+		last = max(last, n)
+	}
+	base := filepath.Join(dir, fmt.Sprintf("%06d_%s", last+1, name))
+	paths := [2]string{base + ".up.sql", base + ".down.sql"}
+	for _, p := range paths {
+		f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if err != nil {
+			return "", "", err
+		}
+		if err := f.Close(); err != nil {
+			return "", "", err
+		}
+	}
+	return paths[0], paths[1], nil
 }
