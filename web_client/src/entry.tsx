@@ -26,6 +26,7 @@ import { AppLayout } from "./app/layout";
 import { AppMainPage } from "./app/pages/main";
 import { PromptContainer } from "./ui/prompt";
 import { SlotsProvider } from "./lib/slot";
+import { privateLinkLoader } from "./lib/privateLink";
 
 function AutoDarkToastContainer() {
   const darkContext = React.useContext(DarkModeContext);
@@ -167,6 +168,10 @@ const router = createBrowserRouter([
       },
       {
         path: `${routeSegments.albums}/:albumId`,
+        // An album's URL is its only protection: reaching one by in-app
+        // navigation loads it as a new document, which the server serves
+        // without analytics.
+        loader: privateLinkLoader,
         lazy: async () => {
           const { AlbumPage } = await import("./app/pages/album");
           return {

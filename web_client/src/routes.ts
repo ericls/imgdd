@@ -10,6 +10,8 @@ export const routeSegments = {
 
 export const routes = {
   image: (imageId: string) => `/${routeSegments.images}/${imageId}`,
+  // The public album page. albumId is the album's identifier, a capability:
+  // keep it out of every other route's URL (see privateLinkLoader).
   album: (albumId: string) => `/${routeSegments.albums}/${albumId}`,
   apiDocs: "/docs/api",
   siteAdmin: {

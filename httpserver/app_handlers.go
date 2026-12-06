@@ -104,7 +104,10 @@ const albumPathPrefix = "/albums/"
 // not be sent to third parties such as analytics. imgdd keeps its own
 // analytics off them; the operator's custom JS still runs, and is the
 // operator's responsibility (see CUSTOM_JS). window.PRIVATE_LINK tells it
-// which pages these are.
+// which pages these are. The web client never renders one inside a document
+// served as an ordinary page: in-app navigation to it loads a new document
+// (privateLinkLoader in web_client/src/lib/privateLink.ts), so this decision
+// covers every visit.
 //
 // The match ignores case because the web client's router does: /Albums/<id>
 // renders the same album page.
