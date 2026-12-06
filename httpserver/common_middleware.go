@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/ericls/imgdd/logging"
@@ -109,6 +110,16 @@ func (l *loggingEntry) Log() {
 		Msg("http request")
 }
 
+// redactAPIQuery drops the query string from the logged URI of API calls.
+// A raw-body createImages call carries its fields there, including the
+// album id, which is the album's private link, and captions.
+func redactAPIQuery(r *http.Request, uri string) string {
+	if r.URL == nil || r.URL.RawQuery == "" || !strings.HasPrefix(r.URL.Path, apiPathPrefix) {
+		return uri
+	}
+	return r.URL.EscapedPath() + "?[redacted]"
+}
+
 func LoggerMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		metrics := httpsnoop.CaptureMetrics(
@@ -127,6 +138,7 @@ func LoggerMiddleware(next http.Handler) http.Handler {
 		if uri == "" {
 			uri = r.URL.RequestURI()
 		}
+		uri = redactAPIQuery(r, uri)
 
 		host, port, err := net.SplitHostPort(r.Host)
 		if err != nil {

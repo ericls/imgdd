@@ -1,7 +1,6 @@
 package httpserver
 
 import (
-	"bytes"
 	"fmt"
 	"io"
 	"net/http"
@@ -9,8 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
+	"github.com/ericls/imgdd/domainmodels"
 	"github.com/ericls/imgdd/utils"
 )
 
@@ -20,10 +19,6 @@ var apiCreateImagesFields = []string{"album", "caption", "expires_in"}
 
 // apiRawUploadFilenameField names the image of a raw-body upload.
 const apiRawUploadFilenameField = "filename"
-
-// apiMaxFilenameLength is the longest file name an image can have, in
-// characters.
-const apiMaxFilenameLength = 255
 
 // readCreateImagesRequest reads the files and fields of a createImages
 // request, either multipart/form-data or one raw image. It returns them with
@@ -102,7 +97,14 @@ func readMultipartImagesRequest(w http.ResponseWriter, r *http.Request, conf *Ht
 // type. A filename without a known extension gets that extension added; one
 // whose extension names another type is a mime_type_mismatch.
 func readRawImageRequest(w http.ResponseWriter, r *http.Request, conf *HttpServerConfigDef, mediaType string) ([]uploadFile, url.Values, bool) {
-	query := r.URL.Query()
+	// Not r.URL.Query(), which drops pairs it cannot parse: a malformed
+	// album parameter would put the image outside the album without a word.
+	query, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil {
+		writeAPIError(w, http.StatusBadRequest, "invalid_request",
+			"The query string is malformed; percent-encode each value, for example with curl's --url-query")
+		return nil, nil, false
+	}
 	allowed := slices.Concat(apiCreateImagesFields, []string{apiRawUploadFilenameField})
 	for key := range query {
 		if !slices.Contains(allowed, key) {
@@ -132,8 +134,8 @@ func readRawImageRequest(w http.ResponseWriter, r *http.Request, conf *HttpServe
 	file := uploadFile{
 		Filename:         filename,
 		DeclaredMIMEType: mediaType,
-		Open: func() (io.ReadCloser, error) {
-			return io.NopCloser(bytes.NewReader(body)), nil
+		Read: func() ([]byte, error) {
+			return body, nil
 		},
 	}
 	return []uploadFile{file}, query, true
@@ -158,15 +160,21 @@ func rawUploadFilename(values []string, mediaType string) (string, string, strin
 	if name == "" {
 		return "image" + ext, "", ""
 	}
-	if nameType := utils.GetMimeTypeFromFilename(name); nameType == "" {
+	// A name without a dot has no extension, even if it is one ("png").
+	nameType := ""
+	if filepath.Ext(name) != "" {
+		nameType = utils.GetMimeTypeFromFilename(name)
+	}
+	if nameType == "" {
 		name += ext
 	} else if nameType != mediaType {
 		return "", "mime_type_mismatch", fmt.Sprintf(
 			"The filename's extension is for %s, but the Content-Type is %s", nameType, mediaType,
 		)
 	}
-	if utf8.RuneCountInString(name) > apiMaxFilenameLength {
-		return "", "invalid_request", fmt.Sprintf("filename must be at most %d characters", apiMaxFilenameLength)
+	if !domainmodels.ValidFilename(name) {
+		uploadErr := invalidFilenameError()
+		return "", uploadErr.Code, uploadErr.Message
 	}
 	return name, "", ""
 }

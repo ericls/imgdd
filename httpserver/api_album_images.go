@@ -308,7 +308,7 @@ func parseAlbumImageIds(ids []string) ([]string, bool) {
 
 func writeInvalidCaption(w http.ResponseWriter) {
 	writeAPIError(w, http.StatusBadRequest, "invalid_caption", fmt.Sprintf(
-		"Each caption must be at most %d characters", domainmodels.ImageMaxCaptionLength,
+		"Each caption must be at most %d characters of text without control characters", domainmodels.ImageMaxCaptionLength,
 	))
 }
 
@@ -358,7 +358,7 @@ func makeAPIAddImagesToAlbumHandler(
 				return
 			}
 			caption := strings.TrimSpace(img.Caption)
-			if utf8.RuneCountInString(caption) > domainmodels.ImageMaxCaptionLength {
+			if utf8.RuneCountInString(caption) > domainmodels.ImageMaxCaptionLength || !domainmodels.ValidText(caption) {
 				captionTooLong = true
 			}
 			entries[i] = domainmodels.AlbumImageEntry{ImageId: id, Caption: caption}

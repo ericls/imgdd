@@ -198,6 +198,9 @@ func albumTitle(title string) (string, error) {
 	if utf8.RuneCountInString(title) > dm.AlbumMaxTitleLength {
 		return "", fmt.Errorf("the title can be at most %d characters", dm.AlbumMaxTitleLength)
 	}
+	if !dm.ValidText(title) {
+		return "", fmt.Errorf("the title cannot contain control characters")
+	}
 	return title, nil
 }
 
@@ -206,6 +209,9 @@ func albumCaption(caption string) (string, error) {
 	caption = strings.TrimSpace(caption)
 	if utf8.RuneCountInString(caption) > dm.ImageMaxCaptionLength {
 		return "", fmt.Errorf("a caption can be at most %d characters", dm.ImageMaxCaptionLength)
+	}
+	if !dm.ValidText(caption) {
+		return "", fmt.Errorf("a caption cannot contain control characters")
 	}
 	return caption, nil
 }

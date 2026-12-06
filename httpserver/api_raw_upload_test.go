@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -85,6 +86,9 @@ func TestAPICreateImagesRawBody(t *testing.T) {
 			"../../etc/x.png":    "x.png",
 			"  spaced name.png ": "spaced name.png",
 			"/":                  "image.png",
+			// No dot, so no extension, even though it names one.
+			"png": "png.png",
+			"jpg": "jpg.png",
 		} {
 			res := upload("", "image/png; charset=binary", url.Values{"filename": {given}}, img)
 			require.Equal(t, http.StatusOK, res.Code, res.Body.String())
@@ -96,6 +100,13 @@ func TestAPICreateImagesRawBody(t *testing.T) {
 		res = upload("", "image/png", url.Values{"filename": {"a", "b"}}, img)
 		require.Equal(t, http.StatusBadRequest, res.Code)
 		require.Equal(t, "invalid_request", errorCode(res))
+		// Names the database cannot store, or that display misleadingly,
+		// fail before anything is stored.
+		for _, bad := range []string{"a\x00b.png", "\xff.png", "two\nlines.png", "gnp\u202e.exe.png", strings.Repeat("x", 252) + ".png"} {
+			res = upload("", "image/png", url.Values{"filename": {bad}}, img)
+			require.Equal(t, http.StatusBadRequest, res.Code, bad)
+			require.Equal(t, "invalid_filename", errorCode(res), bad)
+		}
 	})
 
 	t.Run("the Content-Type must match the content", func(t *testing.T) {
@@ -136,6 +147,28 @@ func TestAPICreateImagesRawBody(t *testing.T) {
 		require.Equal(t, "album_not_found", errorCode(res))
 		res = upload(secret, "image/png", url.Values{"expires_in": {"1"}}, img)
 		require.Equal(t, "invalid_expires_in", errorCode(res))
+		for _, bad := range []string{"nul\x00", "\xff"} {
+			res = upload(secret, "image/png", url.Values{"album": {album.Identifier}, "caption": {bad}}, img)
+			require.Equal(t, http.StatusBadRequest, res.Code, bad)
+			require.Equal(t, "invalid_caption", errorCode(res), bad)
+		}
+		images, _, err = imageRepo.ListAlbumImages(album.Id, 0)
+		require.NoError(t, err)
+		require.Len(t, images, 1)
+
+		// A query string that does not parse is refused, not partly read:
+		// dropping the bad pair would put the image outside its album.
+		for _, rawQuery := range []string{"album=" + album.Identifier + ";caption=x", "album=" + album.Identifier + "%zz", "caption=50% done&album=" + album.Identifier} {
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/createImages", bytes.NewReader(img))
+			req.URL.RawQuery = rawQuery
+			req.Header.Set("Content-Type", "image/png")
+			req.Header.Set("Authorization", "Bearer "+secret)
+			rec := httptest.NewRecorder()
+			limiter := ratelimit.NewRateLimiter(100, 100)
+			httpserver.MakeAPICreateImagesHandler(conf, identityRepo, storageDefRepo, imageRepo, limiter, limiter).ServeHTTP(rec, req)
+			require.Equal(t, http.StatusBadRequest, rec.Code, rawQuery)
+			require.Equal(t, "invalid_request", errorCode(rec), rawQuery)
+		}
 	})
 
 	t.Run("bad requests", func(t *testing.T) {

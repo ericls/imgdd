@@ -217,7 +217,7 @@ func parseCaptions(values []string, fileCount int) ([]string, bool) {
 	}
 	for i, caption := range captions {
 		caption = strings.TrimSpace(caption)
-		if utf8.RuneCountInString(caption) > domainmodels.ImageMaxCaptionLength {
+		if utf8.RuneCountInString(caption) > domainmodels.ImageMaxCaptionLength || !domainmodels.ValidText(caption) {
 			return nil, false
 		}
 		captions[i] = caption
@@ -362,7 +362,7 @@ func makeAPICreateImagesHandler(
 		captions, ok := parseCaptions(fields["caption"], len(files))
 		if !ok {
 			writeAPIError(w, http.StatusBadRequest, "invalid_caption", fmt.Sprintf(
-				"Give one caption for all images or one per image, each at most %d characters",
+				"Give one caption for all images or one per image, each at most %d characters of text without control characters",
 				domainmodels.ImageMaxCaptionLength,
 			))
 			return
@@ -522,9 +522,9 @@ func makeAPICreateAlbumHandler(
 			return
 		}
 		title = strings.TrimSpace(title)
-		if utf8.RuneCountInString(title) > domainmodels.AlbumMaxTitleLength {
+		if utf8.RuneCountInString(title) > domainmodels.AlbumMaxTitleLength || !domainmodels.ValidText(title) {
 			writeAPIError(w, http.StatusBadRequest, "invalid_title", fmt.Sprintf(
-				"title must be at most %d characters", domainmodels.AlbumMaxTitleLength,
+				"title must be at most %d characters of text without control characters", domainmodels.AlbumMaxTitleLength,
 			))
 			return
 		}
