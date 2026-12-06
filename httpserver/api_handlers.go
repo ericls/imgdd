@@ -24,8 +24,21 @@ import (
 	"github.com/ericls/imgdd/storage"
 )
 
-const apiCreateImagesPath = "/api/v1/createImages"
-const apiCreateAlbumPath = "/api/v1/createAlbum"
+// apiPathPrefix is where intentions are served: apiPathPrefix + intention.
+const apiPathPrefix = "/api/v1/"
+
+// Intention names, which API key scopes refer to (see
+// domainmodels.APIKeyScope).
+const (
+	apiCreateImagesIntention          = "createImages"
+	apiCreateAlbumIntention           = "createAlbum"
+	apiAddImagesToAlbumIntention      = "addImagesToAlbum"
+	apiRemoveImagesFromAlbumIntention = "removeImagesFromAlbum"
+	apiListAlbumsIntention            = "listAlbums"
+)
+
+const apiCreateImagesPath = apiPathPrefix + apiCreateImagesIntention
+const apiCreateAlbumPath = apiPathPrefix + apiCreateAlbumIntention
 
 // apiMaxCreateAlbumBodyBytes caps the createAlbum request body, which only
 // carries a title.
@@ -35,8 +48,8 @@ const apiMaxCreateAlbumBodyBytes = 64 << 10
 const apiMaxImagesPerRequest = 5
 
 // Bounds for the optional expires_in field, in seconds.
-const apiMinExpiresInSeconds = 60
-const apiMaxExpiresInSeconds = 365 * 24 * 60 * 60
+const apiMinExpiresInSeconds = domainmodels.ImageMinExpiresInSeconds
+const apiMaxExpiresInSeconds = domainmodels.ImageMaxExpiresInSeconds
 
 // apiMultipartOverheadBytes is room for multipart boundaries and headers on
 // top of the image bytes themselves.
@@ -229,25 +242,37 @@ func parseExpiresIn(values []string, now time.Time) (*time.Time, bool) {
 
 var errInvalidAuthorizationHeader = errors.New("invalid authorization header")
 
-// authenticateAPIRequest resolves the caller from an "Authorization: Bearer
-// <api key>" header. It returns (nil, nil) for anonymous requests, which carry
-// no Authorization header at all. Browser sessions are deliberately not
-// accepted by the API.
-func authenticateAPIRequest(r *http.Request, identityRepo identity.IdentityRepo) (*domainmodels.OrganizationUser, error) {
+// invalidAPIKeyMessage is the message of invalid_api_key errors for a key
+// that was sent.
+const invalidAPIKeyMessage = "The API key is malformed, unknown, revoked or expired"
+
+// authenticateAPIRequest resolves the caller and their key from an
+// "Authorization: Bearer <api key>" header. It returns nils for anonymous
+// requests, which carry no Authorization header at all. Browser sessions are
+// deliberately not accepted by the API.
+func authenticateAPIRequest(r *http.Request, identityRepo identity.IdentityRepo) (*domainmodels.OrganizationUser, *domainmodels.APIKey, error) {
 	header := strings.TrimSpace(r.Header.Get("Authorization"))
 	if header == "" {
-		return nil, nil
+		return nil, nil, nil
 	}
 	scheme, secret, ok := strings.Cut(header, " ")
 	secret = strings.TrimSpace(secret)
 	if !ok || !strings.EqualFold(scheme, "Bearer") || secret == "" {
-		return nil, errInvalidAuthorizationHeader
+		return nil, nil, errInvalidAuthorizationHeader
 	}
-	orgUser := identityRepo.GetOrganizationUserByAPIKeySecret(secret)
-	if orgUser == nil {
-		return nil, errInvalidAuthorizationHeader
+	orgUser, key := identityRepo.AuthenticateAPIKey(secret)
+	if orgUser == nil || key == nil {
+		return nil, nil, errInvalidAuthorizationHeader
 	}
-	return orgUser, nil
+	return orgUser, key, nil
+}
+
+// writeInsufficientScope answers a call the API key's scope does not allow.
+func writeInsufficientScope(w http.ResponseWriter, intention string) {
+	writeAPIError(w, http.StatusForbidden, "insufficient_scope", fmt.Sprintf(
+		"This API key is upload-only: it can call %s, not %s",
+		strings.Join(domainmodels.UploadIntentions(), " and "), intention,
+	))
 }
 
 // makeAPICreateImagesHandler serves POST /api/v1/createImages.
@@ -278,10 +303,14 @@ func makeAPICreateImagesHandler(
 			writeAPIError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Use POST")
 			return
 		}
-		orgUser, err := authenticateAPIRequest(r, identityRepo)
+		orgUser, key, err := authenticateAPIRequest(r, identityRepo)
 		if err != nil {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="imgdd"`)
-			writeAPIError(w, http.StatusUnauthorized, "invalid_api_key", "The API key is missing, malformed, or revoked")
+			writeAPIError(w, http.StatusUnauthorized, "invalid_api_key", invalidAPIKeyMessage)
+			return
+		}
+		if key != nil && !key.Scope.Allows(apiCreateImagesIntention) {
+			writeInsufficientScope(w, apiCreateImagesIntention)
 			return
 		}
 		if !conf.AllowUpload {
@@ -324,13 +353,20 @@ func makeAPICreateImagesHandler(
 			return
 		}
 
-		expiresAt, ok := parseExpiresIn(r.MultipartForm.Value["expires_in"], time.Now())
+		now := time.Now()
+		expiresAt, ok := parseExpiresIn(r.MultipartForm.Value["expires_in"], now)
 		if !ok {
 			writeAPIError(w, http.StatusBadRequest, "invalid_expires_in", fmt.Sprintf(
 				"expires_in must be a whole number of seconds between %d and %d",
 				apiMinExpiresInSeconds, apiMaxExpiresInSeconds,
 			))
 			return
+		}
+		// Without expires_in, the key's default applies, so images uploaded
+		// with a key meant for throwaway screenshots clean themselves up.
+		if expiresAt == nil && key != nil && key.ImageExpiresInSeconds != nil {
+			defaultExpiresAt := now.Add(time.Duration(*key.ImageExpiresInSeconds) * time.Second).UTC()
+			expiresAt = &defaultExpiresAt
 		}
 
 		album, albumErr := resolveUploadAlbum(r.MultipartForm.Value["album"], orgUser, imageRepo)
@@ -484,7 +520,7 @@ func makeAPICreateAlbumHandler(
 	limiter *ratelimit.RateLimiter,
 ) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		orgUser := apiKeyRequest(w, r, identityRepo, limiter, "to create albums")
+		orgUser := apiKeyRequest(w, r, identityRepo, limiter, apiCreateAlbumIntention, "to create albums")
 		if orgUser == nil {
 			return
 		}

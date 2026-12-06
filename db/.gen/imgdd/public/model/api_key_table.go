@@ -13,13 +13,16 @@ import (
 )
 
 type APIKeyTable struct {
-	ID                 uuid.UUID `sql:"primary_key"`
-	OrganizationUserID uuid.UUID
-	Name               string
-	KeyPrefix          string
-	KeyHash            string
-	LastUsedAt         *time.Time
-	RevokedAt          *time.Time
-	CreatedAt          time.Time
-	UpdatedAt          time.Time
+	ID                    uuid.UUID `sql:"primary_key"`
+	OrganizationUserID    uuid.UUID
+	Name                  string
+	KeyPrefix             string
+	KeyHash               string
+	LastUsedAt            *time.Time
+	RevokedAt             *time.Time
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+	Scope                 string
+	ExpiresAt             *time.Time
+	ImageExpiresInSeconds *int32
 }

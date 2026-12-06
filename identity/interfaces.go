@@ -33,11 +33,12 @@ type IdentityRepo interface {
 	GetAllUsers(limit int, offset int, search *string) ([]*dm.User, int)
 
 	CreateAPIKey(organizationUserId string, name string) (*dm.APIKey, string, error)
+	CreateAPIKeyWithOptions(organizationUserId string, name string, opts dm.APIKeyOptions) (*dm.APIKey, string, error)
 	ListAPIKeys(organizationUserId string) ([]*dm.APIKey, error)
 	RevokeAPIKey(organizationUserId string, apiKeyId string) error
-	// GetOrganizationUserByAPIKeySecret returns nil if the secret does not
-	// belong to an active API key.
-	GetOrganizationUserByAPIKeySecret(secret string) *dm.OrganizationUser
+	// AuthenticateAPIKey returns nils if the secret does not belong to an
+	// API key that is neither revoked nor expired.
+	AuthenticateAPIKey(secret string) (*dm.OrganizationUser, *dm.APIKey)
 }
 
 type ContextUserManager interface {

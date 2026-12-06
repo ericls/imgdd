@@ -282,7 +282,32 @@
         "revoke": "Отозвать",
         "revokeConfirmTitle": "Отозвать API-ключ?",
         "revokeConfirmBody": "Всё, что использует «{{name}}», сразу перестанет работать. Это действие нельзя отменить.",
-        "revoked": "API-ключ отозван"
+        "revoked": "API-ключ отозван",
+        "scopeLabel": "Доступ",
+        "scopeFull": "Полный доступ",
+        "scopeUpload": "Только загрузка",
+        "expiresInLabel": "Срок действия ключа",
+        "never": "Бессрочно",
+        "imageExpiresInLabel": "Срок хранения изображений",
+        "keepImages": "Хранить всегда",
+        "agentHint": "Для ИИ-агента или другого места, где ключ может утечь, выберите «Только загрузка», срок действия ключа и срок хранения изображений. Такой ключ может загружать изображения и создавать альбомы, но не может просматривать список альбомов или изменять их.",
+        "expired": "Истёк",
+        "expiresAt": "Истекает {{time}}",
+        "imagesExpireAfter": "Изображения удаляются через {{duration}}",
+        "duration": {
+          "days_one": "{{count}} день",
+          "days_few": "{{count}} дня",
+          "days_many": "{{count}} дней",
+          "days_other": "{{count}} дня",
+          "hours_one": "{{count}} час",
+          "hours_few": "{{count}} часа",
+          "hours_many": "{{count}} часов",
+          "hours_other": "{{count}} часа",
+          "minutes_one": "{{count}} минуту",
+          "minutes_few": "{{count}} минуты",
+          "minutes_many": "{{count}} минут",
+          "minutes_other": "{{count}} минуты"
+        }
       },
       "images": {
         "list": {

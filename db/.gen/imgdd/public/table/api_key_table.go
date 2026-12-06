@@ -17,15 +17,18 @@ type aPIKeyTableTable struct {
 	postgres.Table
 
 	// Columns
-	ID                 postgres.ColumnString
-	OrganizationUserID postgres.ColumnString
-	Name               postgres.ColumnString
-	KeyPrefix          postgres.ColumnString
-	KeyHash            postgres.ColumnString
-	LastUsedAt         postgres.ColumnTimestampz
-	RevokedAt          postgres.ColumnTimestampz
-	CreatedAt          postgres.ColumnTimestampz
-	UpdatedAt          postgres.ColumnTimestampz
+	ID                    postgres.ColumnString
+	OrganizationUserID    postgres.ColumnString
+	Name                  postgres.ColumnString
+	KeyPrefix             postgres.ColumnString
+	KeyHash               postgres.ColumnString
+	LastUsedAt            postgres.ColumnTimestampz
+	RevokedAt             postgres.ColumnTimestampz
+	CreatedAt             postgres.ColumnTimestampz
+	UpdatedAt             postgres.ColumnTimestampz
+	Scope                 postgres.ColumnString
+	ExpiresAt             postgres.ColumnTimestampz
+	ImageExpiresInSeconds postgres.ColumnInteger
 
 	AllColumns     postgres.ColumnList
 	MutableColumns postgres.ColumnList
@@ -67,33 +70,39 @@ func newAPIKeyTableTable(schemaName, tableName, alias string) *APIKeyTableTable 
 
 func newAPIKeyTableTableImpl(schemaName, tableName, alias string) aPIKeyTableTable {
 	var (
-		IDColumn                 = postgres.StringColumn("id")
-		OrganizationUserIDColumn = postgres.StringColumn("organization_user_id")
-		NameColumn               = postgres.StringColumn("name")
-		KeyPrefixColumn          = postgres.StringColumn("key_prefix")
-		KeyHashColumn            = postgres.StringColumn("key_hash")
-		LastUsedAtColumn         = postgres.TimestampzColumn("last_used_at")
-		RevokedAtColumn          = postgres.TimestampzColumn("revoked_at")
-		CreatedAtColumn          = postgres.TimestampzColumn("created_at")
-		UpdatedAtColumn          = postgres.TimestampzColumn("updated_at")
-		allColumns               = postgres.ColumnList{IDColumn, OrganizationUserIDColumn, NameColumn, KeyPrefixColumn, KeyHashColumn, LastUsedAtColumn, RevokedAtColumn, CreatedAtColumn, UpdatedAtColumn}
-		mutableColumns           = postgres.ColumnList{OrganizationUserIDColumn, NameColumn, KeyPrefixColumn, KeyHashColumn, LastUsedAtColumn, RevokedAtColumn, CreatedAtColumn, UpdatedAtColumn}
-		defaultColumns           = postgres.ColumnList{IDColumn, CreatedAtColumn, UpdatedAtColumn}
+		IDColumn                    = postgres.StringColumn("id")
+		OrganizationUserIDColumn    = postgres.StringColumn("organization_user_id")
+		NameColumn                  = postgres.StringColumn("name")
+		KeyPrefixColumn             = postgres.StringColumn("key_prefix")
+		KeyHashColumn               = postgres.StringColumn("key_hash")
+		LastUsedAtColumn            = postgres.TimestampzColumn("last_used_at")
+		RevokedAtColumn             = postgres.TimestampzColumn("revoked_at")
+		CreatedAtColumn             = postgres.TimestampzColumn("created_at")
+		UpdatedAtColumn             = postgres.TimestampzColumn("updated_at")
+		ScopeColumn                 = postgres.StringColumn("scope")
+		ExpiresAtColumn             = postgres.TimestampzColumn("expires_at")
+		ImageExpiresInSecondsColumn = postgres.IntegerColumn("image_expires_in_seconds")
+		allColumns                  = postgres.ColumnList{IDColumn, OrganizationUserIDColumn, NameColumn, KeyPrefixColumn, KeyHashColumn, LastUsedAtColumn, RevokedAtColumn, CreatedAtColumn, UpdatedAtColumn, ScopeColumn, ExpiresAtColumn, ImageExpiresInSecondsColumn}
+		mutableColumns              = postgres.ColumnList{OrganizationUserIDColumn, NameColumn, KeyPrefixColumn, KeyHashColumn, LastUsedAtColumn, RevokedAtColumn, CreatedAtColumn, UpdatedAtColumn, ScopeColumn, ExpiresAtColumn, ImageExpiresInSecondsColumn}
+		defaultColumns              = postgres.ColumnList{IDColumn, CreatedAtColumn, UpdatedAtColumn, ScopeColumn}
 	)
 
 	return aPIKeyTableTable{
 		Table: postgres.NewTable(schemaName, tableName, alias, allColumns...),
 
 		//Columns
-		ID:                 IDColumn,
-		OrganizationUserID: OrganizationUserIDColumn,
-		Name:               NameColumn,
-		KeyPrefix:          KeyPrefixColumn,
-		KeyHash:            KeyHashColumn,
-		LastUsedAt:         LastUsedAtColumn,
-		RevokedAt:          RevokedAtColumn,
-		CreatedAt:          CreatedAtColumn,
-		UpdatedAt:          UpdatedAtColumn,
+		ID:                    IDColumn,
+		OrganizationUserID:    OrganizationUserIDColumn,
+		Name:                  NameColumn,
+		KeyPrefix:             KeyPrefixColumn,
+		KeyHash:               KeyHashColumn,
+		LastUsedAt:            LastUsedAtColumn,
+		RevokedAt:             RevokedAtColumn,
+		CreatedAt:             CreatedAtColumn,
+		UpdatedAt:             UpdatedAtColumn,
+		Scope:                 ScopeColumn,
+		ExpiresAt:             ExpiresAtColumn,
+		ImageExpiresInSeconds: ImageExpiresInSecondsColumn,
 
 		AllColumns:     allColumns,
 		MutableColumns: mutableColumns,

@@ -270,7 +270,23 @@
         "revoke": "撤銷",
         "revokeConfirmTitle": "撤銷 API 金鑰？",
         "revokeConfirmBody": "所有使用「{{name}}」的程式將立即失效。此操作無法復原。",
-        "revoked": "API 金鑰已撤銷"
+        "revoked": "API 金鑰已撤銷",
+        "scopeLabel": "權限",
+        "scopeFull": "完整權限",
+        "scopeUpload": "僅上傳",
+        "expiresInLabel": "金鑰過期",
+        "never": "永不過期",
+        "imageExpiresInLabel": "圖片過期",
+        "keepImages": "保留圖片",
+        "agentHint": "給 AI 代理或其他可能洩漏金鑰的地方使用時，請選擇僅上傳，並設定金鑰和圖片的過期時間。僅上傳的金鑰可以上傳圖片和建立相簿，但不能列出或修改相簿。",
+        "expired": "已過期",
+        "expiresAt": "{{time}} 過期",
+        "imagesExpireAfter": "圖片在 {{duration}}後過期",
+        "duration": {
+          "days_other": "{{count}} 天",
+          "hours_other": "{{count}} 小時",
+          "minutes_other": "{{count}} 分鐘"
+        }
       },
       "images": {
         "list": {

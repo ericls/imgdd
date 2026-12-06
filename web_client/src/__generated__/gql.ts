@@ -40,7 +40,7 @@ type Documents = {
     "\n  mutation AddImagesToAlbum($input: AddImagesToAlbumInput!) {\n    addImagesToAlbum(input: $input) {\n      added\n    }\n  }\n": typeof types.AddImagesToAlbumDocument,
     "\n  mutation RemoveImagesFromAlbum($input: RemoveImagesFromAlbumInput!) {\n    removeImagesFromAlbum(input: $input) {\n      removed\n    }\n  }\n": typeof types.RemoveImagesFromAlbumDocument,
     "\n  mutation UpdateAlbumImageCaption($input: UpdateAlbumImageCaptionInput!) {\n    updateAlbumImageCaption(input: $input) {\n      number\n      caption\n    }\n  }\n": typeof types.UpdateAlbumImageCaptionDocument,
-    "\n  query APIKeys {\n    viewer {\n      id\n      apiKeys {\n        id\n        name\n        keyPrefix\n        createdAt\n        lastUsedAt\n      }\n    }\n  }\n": typeof types.ApiKeysDocument,
+    "\n  query APIKeys {\n    viewer {\n      id\n      apiKeys {\n        id\n        name\n        keyPrefix\n        scope\n        expiresAt\n        expired\n        imageExpiresIn\n        createdAt\n        lastUsedAt\n      }\n    }\n  }\n": typeof types.ApiKeysDocument,
     "\n  mutation CreateAPIKey($input: CreateAPIKeyInput!) {\n    createAPIKey(input: $input) {\n      apiKey {\n        id\n      }\n      secret\n    }\n  }\n": typeof types.CreateApiKeyDocument,
     "\n  mutation RevokeAPIKey($input: RevokeAPIKeyInput!) {\n    revokeAPIKey(input: $input) {\n      id\n    }\n  }\n": typeof types.RevokeApiKeyDocument,
     "\nmutation StorageDefTableConnectivityCellMutation(\n    $input: checkStorageDefinitionConnectivityInput!\n  ) {\n    checkStorageDefinitionConnectivity(input: $input) {\n      ok\n      error\n    }\n  }\n": typeof types.StorageDefTableConnectivityCellMutationDocument,
@@ -79,7 +79,7 @@ const documents: Documents = {
     "\n  mutation AddImagesToAlbum($input: AddImagesToAlbumInput!) {\n    addImagesToAlbum(input: $input) {\n      added\n    }\n  }\n": types.AddImagesToAlbumDocument,
     "\n  mutation RemoveImagesFromAlbum($input: RemoveImagesFromAlbumInput!) {\n    removeImagesFromAlbum(input: $input) {\n      removed\n    }\n  }\n": types.RemoveImagesFromAlbumDocument,
     "\n  mutation UpdateAlbumImageCaption($input: UpdateAlbumImageCaptionInput!) {\n    updateAlbumImageCaption(input: $input) {\n      number\n      caption\n    }\n  }\n": types.UpdateAlbumImageCaptionDocument,
-    "\n  query APIKeys {\n    viewer {\n      id\n      apiKeys {\n        id\n        name\n        keyPrefix\n        createdAt\n        lastUsedAt\n      }\n    }\n  }\n": types.ApiKeysDocument,
+    "\n  query APIKeys {\n    viewer {\n      id\n      apiKeys {\n        id\n        name\n        keyPrefix\n        scope\n        expiresAt\n        expired\n        imageExpiresIn\n        createdAt\n        lastUsedAt\n      }\n    }\n  }\n": types.ApiKeysDocument,
     "\n  mutation CreateAPIKey($input: CreateAPIKeyInput!) {\n    createAPIKey(input: $input) {\n      apiKey {\n        id\n      }\n      secret\n    }\n  }\n": types.CreateApiKeyDocument,
     "\n  mutation RevokeAPIKey($input: RevokeAPIKeyInput!) {\n    revokeAPIKey(input: $input) {\n      id\n    }\n  }\n": types.RevokeApiKeyDocument,
     "\nmutation StorageDefTableConnectivityCellMutation(\n    $input: checkStorageDefinitionConnectivityInput!\n  ) {\n    checkStorageDefinitionConnectivity(input: $input) {\n      ok\n      error\n    }\n  }\n": types.StorageDefTableConnectivityCellMutationDocument,
@@ -213,7 +213,7 @@ export function gql(source: "\n  mutation UpdateAlbumImageCaption($input: Update
 /**
  * The gql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function gql(source: "\n  query APIKeys {\n    viewer {\n      id\n      apiKeys {\n        id\n        name\n        keyPrefix\n        createdAt\n        lastUsedAt\n      }\n    }\n  }\n"): (typeof documents)["\n  query APIKeys {\n    viewer {\n      id\n      apiKeys {\n        id\n        name\n        keyPrefix\n        createdAt\n        lastUsedAt\n      }\n    }\n  }\n"];
+export function gql(source: "\n  query APIKeys {\n    viewer {\n      id\n      apiKeys {\n        id\n        name\n        keyPrefix\n        scope\n        expiresAt\n        expired\n        imageExpiresIn\n        createdAt\n        lastUsedAt\n      }\n    }\n  }\n"): (typeof documents)["\n  query APIKeys {\n    viewer {\n      id\n      apiKeys {\n        id\n        name\n        keyPrefix\n        scope\n        expiresAt\n        expired\n        imageExpiresIn\n        createdAt\n        lastUsedAt\n      }\n    }\n  }\n"];
 /**
  * The gql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

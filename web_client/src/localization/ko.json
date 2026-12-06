@@ -270,7 +270,23 @@
         "revoke": "폐기",
         "revokeConfirmTitle": "API 키를 폐기할까요?",
         "revokeConfirmBody": "\"{{name}}\"을(를) 사용하는 모든 곳이 즉시 작동을 멈춥니다. 되돌릴 수 없습니다.",
-        "revoked": "API 키가 폐기되었습니다"
+        "revoked": "API 키가 폐기되었습니다",
+        "scopeLabel": "권한",
+        "scopeFull": "전체 권한",
+        "scopeUpload": "업로드 전용",
+        "expiresInLabel": "키 만료",
+        "never": "만료 없음",
+        "imageExpiresInLabel": "이미지 만료",
+        "keepImages": "이미지 유지",
+        "agentHint": "AI 에이전트처럼 키가 유출될 수 있는 곳에서는 업로드 전용, 키 만료, 이미지 만료를 선택하세요. 업로드 전용 키는 이미지 업로드와 앨범 만들기만 할 수 있고, 앨범을 조회하거나 변경할 수 없습니다.",
+        "expired": "만료됨",
+        "expiresAt": "만료: {{time}}",
+        "imagesExpireAfter": "이미지는 {{duration}} 후 만료",
+        "duration": {
+          "days_other": "{{count}}일",
+          "hours_other": "{{count}}시간",
+          "minutes_other": "{{count}}분"
+        }
       },
       "images": {
         "list": {

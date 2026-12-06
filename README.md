@@ -39,7 +39,7 @@ As of February 2025, the project handles over 1 TB of traffic and 4.2 million re
 
 Coding agents running in a sandbox can use imgdd to share screenshots of their work with the person they work for. The agent creates an album, uploads each screenshot with a caption, and gives the person the album link. The album page updates live while the agent works.
 
-1. Create an API key on your profile's **API keys** page. Give the agent `IMGDD_URL` (your instance's URL) and `IMGDD_API_KEY`.
+1. Create an API key on your profile's **API keys** page. For a sandbox, make it **upload only**, give it an expiry, and set its images to expire: a leaked key can then only upload, and the screenshots clean themselves up. Give the agent `IMGDD_URL` (your instance's URL) and `IMGDD_API_KEY`.
 2. Point the agent at `$IMGDD_URL/docs/api.md`, or at `$IMGDD_URL/llms.txt`. It's a plain-text API reference with a quick start for this workflow, filled in with your instance's URL and limits.
 
 ```sh

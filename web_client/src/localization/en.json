@@ -274,7 +274,26 @@
         "revoke": "Revoke",
         "revokeConfirmTitle": "Revoke API key?",
         "revokeConfirmBody": "Anything using \"{{name}}\" will stop working immediately. This can't be undone.",
-        "revoked": "API key revoked"
+        "revoked": "API key revoked",
+        "scopeLabel": "Access",
+        "scopeFull": "Full access",
+        "scopeUpload": "Upload only",
+        "expiresInLabel": "Key expires",
+        "never": "Never",
+        "imageExpiresInLabel": "Images expire",
+        "keepImages": "Keep images",
+        "agentHint": "For an AI agent or another place a key could leak, choose upload only, a key expiry and an image expiry. Upload-only keys can upload images and create albums, but not list or change them.",
+        "expired": "Expired",
+        "expiresAt": "Expires {{time}}",
+        "imagesExpireAfter": "Images expire after {{duration}}",
+        "duration": {
+          "days_one": "{{count}} day",
+          "days_other": "{{count}} days",
+          "hours_one": "{{count}} hour",
+          "hours_other": "{{count}} hours",
+          "minutes_one": "{{count}} minute",
+          "minutes_other": "{{count}} minutes"
+        }
       },
       "images": {
         "list": {
