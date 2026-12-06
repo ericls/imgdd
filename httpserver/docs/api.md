@@ -36,6 +36,10 @@ You need two environment variables from the person you work for:
   if the key leaks, it can only upload into its own albums, and the
   screenshots clean themselves up. See [Authentication](#authentication).
 
+If your tool supports MCP, the person can instead set up the `imgdd-mcp`
+server, which gives you `create_album` and `upload_screenshot` tools for the
+same workflow. See imgdd's README.
+
 1. Create an album once per task. Give its `url` to the person; it is the page
    they watch.
 

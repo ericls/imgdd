@@ -56,6 +56,32 @@ curl -s -H "Authorization: Bearer $IMGDD_API_KEY" \
 
 To upload without a temporary file, pipe the image as the raw body: `screenshot-tool | curl -H "Content-Type: image/png" --data-binary @- --url-query "album=$ALBUM" …` (see the API docs).
 
+### MCP server
+
+Agents that support [MCP](https://modelcontextprotocol.io) can use `imgdd-mcp` instead of curl. It is a small stdio MCP server with two tools: `create_album`, and `upload_screenshot`, which takes the path of an image file plus an optional album, caption and expiry. It runs next to the agent, reads the screenshot files there, and calls your instance's API with `IMGDD_URL` and `IMGDD_API_KEY`.
+
+```sh
+go install github.com/ericls/imgdd/cmd/imgdd-mcp@latest
+
+# Claude Code:
+claude mcp add imgdd --env IMGDD_URL=https://imgdd.example.com --env IMGDD_API_KEY=... -- imgdd-mcp
+```
+
+Other clients take the same command and environment variables, for example in a `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "imgdd": {
+      "command": "imgdd-mcp",
+      "env": { "IMGDD_URL": "https://imgdd.example.com", "IMGDD_API_KEY": "..." }
+    }
+  }
+}
+```
+
+`upload_screenshot` only sends PNG, JPEG, GIF, WebP and BMP files, checked by their content, so it can't be used to upload other files from the machine. The API key is only sent over HTTPS, or plain HTTP to the local machine; set `IMGDD_ALLOW_HTTP=1` to allow plain HTTP on a trusted network.
+
 Anyone with an album's link can view it, but only the album's creator can add or remove images. Already-uploaded images can be added to more albums with `addImagesToAlbum`.
 
 An album's link is what grants access to it, so imgdd keeps it out of search engines, referrers and its Google Analytics. If you run your own instance with `CUSTOM_JS` that reports page URLs anywhere (analytics, session recording), keeping album links out of it is up to you: have it do nothing while `window.PRIVATE_LINK` is true. Album pages are always loaded as a page of their own, never by in-app navigation from another page, so where `PRIVATE_LINK` is false your script never sees an album URL, including when it tracks in-app navigation.

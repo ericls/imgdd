@@ -6,6 +6,14 @@ import (
 	"strings"
 )
 
+func init() {
+	// Go's built-in MIME table has no .bmp, and minimal systems such as the
+	// alpine Docker image have no /etc/mime.types to add it, so a BMP upload
+	// would fail as a MIME type mismatch there. BMP is detected from content
+	// (DetectMIMEType), so its extension must map to the same type.
+	_ = mime.AddExtensionType(".bmp", "image/bmp")
+}
+
 func DetectMIMEType(data *([]byte)) string {
 	buff := make([]byte, 512)
 	copy(buff, *data)
