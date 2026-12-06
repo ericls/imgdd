@@ -17,14 +17,15 @@ type albumTableTable struct {
 	postgres.Table
 
 	// Columns
-	ID              postgres.ColumnString
-	Identifier      postgres.ColumnString
-	Title           postgres.ColumnString
-	CreatedByID     postgres.ColumnString
-	CreatedAt       postgres.ColumnTimestampz
-	UpdatedAt       postgres.ColumnTimestampz
-	DeletedAt       postgres.ColumnTimestampz
-	NextImageNumber postgres.ColumnInteger
+	ID                postgres.ColumnString
+	Identifier        postgres.ColumnString
+	Title             postgres.ColumnString
+	CreatedByID       postgres.ColumnString
+	CreatedAt         postgres.ColumnTimestampz
+	UpdatedAt         postgres.ColumnTimestampz
+	DeletedAt         postgres.ColumnTimestampz
+	NextImageNumber   postgres.ColumnInteger
+	CreatedByAPIKeyID postgres.ColumnString
 
 	AllColumns     postgres.ColumnList
 	MutableColumns postgres.ColumnList
@@ -66,31 +67,33 @@ func newAlbumTableTable(schemaName, tableName, alias string) *AlbumTableTable {
 
 func newAlbumTableTableImpl(schemaName, tableName, alias string) albumTableTable {
 	var (
-		IDColumn              = postgres.StringColumn("id")
-		IdentifierColumn      = postgres.StringColumn("identifier")
-		TitleColumn           = postgres.StringColumn("title")
-		CreatedByIDColumn     = postgres.StringColumn("created_by_id")
-		CreatedAtColumn       = postgres.TimestampzColumn("created_at")
-		UpdatedAtColumn       = postgres.TimestampzColumn("updated_at")
-		DeletedAtColumn       = postgres.TimestampzColumn("deleted_at")
-		NextImageNumberColumn = postgres.IntegerColumn("next_image_number")
-		allColumns            = postgres.ColumnList{IDColumn, IdentifierColumn, TitleColumn, CreatedByIDColumn, CreatedAtColumn, UpdatedAtColumn, DeletedAtColumn, NextImageNumberColumn}
-		mutableColumns        = postgres.ColumnList{IdentifierColumn, TitleColumn, CreatedByIDColumn, CreatedAtColumn, UpdatedAtColumn, DeletedAtColumn, NextImageNumberColumn}
-		defaultColumns        = postgres.ColumnList{IDColumn, TitleColumn, CreatedAtColumn, UpdatedAtColumn, NextImageNumberColumn}
+		IDColumn                = postgres.StringColumn("id")
+		IdentifierColumn        = postgres.StringColumn("identifier")
+		TitleColumn             = postgres.StringColumn("title")
+		CreatedByIDColumn       = postgres.StringColumn("created_by_id")
+		CreatedAtColumn         = postgres.TimestampzColumn("created_at")
+		UpdatedAtColumn         = postgres.TimestampzColumn("updated_at")
+		DeletedAtColumn         = postgres.TimestampzColumn("deleted_at")
+		NextImageNumberColumn   = postgres.IntegerColumn("next_image_number")
+		CreatedByAPIKeyIDColumn = postgres.StringColumn("created_by_api_key_id")
+		allColumns              = postgres.ColumnList{IDColumn, IdentifierColumn, TitleColumn, CreatedByIDColumn, CreatedAtColumn, UpdatedAtColumn, DeletedAtColumn, NextImageNumberColumn, CreatedByAPIKeyIDColumn}
+		mutableColumns          = postgres.ColumnList{IdentifierColumn, TitleColumn, CreatedByIDColumn, CreatedAtColumn, UpdatedAtColumn, DeletedAtColumn, NextImageNumberColumn, CreatedByAPIKeyIDColumn}
+		defaultColumns          = postgres.ColumnList{IDColumn, TitleColumn, CreatedAtColumn, UpdatedAtColumn, NextImageNumberColumn}
 	)
 
 	return albumTableTable{
 		Table: postgres.NewTable(schemaName, tableName, alias, allColumns...),
 
 		//Columns
-		ID:              IDColumn,
-		Identifier:      IdentifierColumn,
-		Title:           TitleColumn,
-		CreatedByID:     CreatedByIDColumn,
-		CreatedAt:       CreatedAtColumn,
-		UpdatedAt:       UpdatedAtColumn,
-		DeletedAt:       DeletedAtColumn,
-		NextImageNumber: NextImageNumberColumn,
+		ID:                IDColumn,
+		Identifier:        IdentifierColumn,
+		Title:             TitleColumn,
+		CreatedByID:       CreatedByIDColumn,
+		CreatedAt:         CreatedAtColumn,
+		UpdatedAt:         UpdatedAtColumn,
+		DeletedAt:         DeletedAtColumn,
+		NextImageNumber:   NextImageNumberColumn,
+		CreatedByAPIKeyID: CreatedByAPIKeyIDColumn,
 
 		AllColumns:     allColumns,
 		MutableColumns: mutableColumns,

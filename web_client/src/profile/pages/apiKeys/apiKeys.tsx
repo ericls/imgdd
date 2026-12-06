@@ -19,6 +19,13 @@ import {
 } from "~src/ui/classNames";
 import { Input } from "~src/ui/input";
 import { prompt } from "~src/ui/prompt";
+import { SelectWithLabel } from "~src/ui/select";
+import { ApiKeyScope } from "~src/__generated__/graphql";
+import {
+  IMAGE_EXPIRY_CHOICES,
+  KEY_EXPIRY_CHOICES,
+  useFormatDuration,
+} from "./expiry";
 
 const API_KEYS_QUERY = gql(`
   query APIKeys {
@@ -28,6 +35,10 @@ const API_KEYS_QUERY = gql(`
         id
         name
         keyPrefix
+        scope
+        expiresAt
+        expired
+        imageExpiresIn
         createdAt
         lastUsedAt
       }
@@ -108,7 +119,12 @@ export function APIKeys() {
   );
   const [revokeAPIKey] = useMutation(REVOKE_API_KEY_MUTATION);
   const [name, setName] = React.useState("");
+  const [scope, setScope] = React.useState<ApiKeyScope>(ApiKeyScope.Full);
+  // Seconds; 0 for never.
+  const [expiresIn, setExpiresIn] = React.useState(0);
+  const [imageExpiresIn, setImageExpiresIn] = React.useState(0);
   const [newSecret, setNewSecret] = React.useState<string | null>(null);
+  const formatDuration = useFormatDuration();
 
   const onCreate = React.useCallback(
     async (e: React.FormEvent) => {
@@ -117,7 +133,14 @@ export function APIKeys() {
       if (!trimmed) return;
       try {
         const result = await createAPIKey({
-          variables: { input: { name: trimmed } },
+          variables: {
+            input: {
+              name: trimmed,
+              scope,
+              expiresIn: expiresIn || null,
+              imageExpiresIn: imageExpiresIn || null,
+            },
+          },
         });
         const secret = result.data?.createAPIKey.secret;
         if (secret) {
@@ -129,7 +152,7 @@ export function APIKeys() {
         toast.error((err as Error).message);
       }
     },
-    [createAPIKey, name, refetch],
+    [createAPIKey, expiresIn, imageExpiresIn, name, refetch, scope],
   );
 
   const onRevoke = React.useCallback(
@@ -168,22 +191,70 @@ export function APIKeys() {
         </Link>
       </p>
 
-      <form className="mt-6 flex gap-2 max-w-md" onSubmit={onCreate}>
-        <Input
-          type="text"
-          value={name}
-          maxLength={100}
-          placeholder={t("profile.apiKeys.namePlaceholder")}
-          aria-label={t("profile.apiKeys.namePlaceholder")}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <Button
-          type="submit"
-          disabled={creating || !name.trim()}
-          className="shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
+      <form className="mt-6 max-w-xl" onSubmit={onCreate}>
+        <div className="flex gap-2">
+          <Input
+            type="text"
+            value={name}
+            maxLength={100}
+            placeholder={t("profile.apiKeys.namePlaceholder")}
+            aria-label={t("profile.apiKeys.namePlaceholder")}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <Button
+            type="submit"
+            disabled={creating || !name.trim()}
+            className="shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {t("profile.apiKeys.create")}
+          </Button>
+        </div>
+        <div
+          className={classNames(
+            "mt-3 grid gap-3 sm:grid-cols-3 text-sm",
+            TEXT_COLOR,
+          )}
         >
-          {t("profile.apiKeys.create")}
-        </Button>
+          <SelectWithLabel
+            label={t("profile.apiKeys.scopeLabel")}
+            value={scope}
+            onChange={(e) => setScope(e.target.value as ApiKeyScope)}
+          >
+            <option value={ApiKeyScope.Full}>
+              {t("profile.apiKeys.scopeFull")}
+            </option>
+            <option value={ApiKeyScope.Upload}>
+              {t("profile.apiKeys.scopeUpload")}
+            </option>
+          </SelectWithLabel>
+          <SelectWithLabel
+            label={t("profile.apiKeys.expiresInLabel")}
+            value={expiresIn}
+            onChange={(e) => setExpiresIn(Number(e.target.value))}
+          >
+            {KEY_EXPIRY_CHOICES.map((seconds) => (
+              <option key={seconds} value={seconds}>
+                {seconds ? formatDuration(seconds) : t("profile.apiKeys.never")}
+              </option>
+            ))}
+          </SelectWithLabel>
+          <SelectWithLabel
+            label={t("profile.apiKeys.imageExpiresInLabel")}
+            value={imageExpiresIn}
+            onChange={(e) => setImageExpiresIn(Number(e.target.value))}
+          >
+            {IMAGE_EXPIRY_CHOICES.map((seconds) => (
+              <option key={seconds} value={seconds}>
+                {seconds
+                  ? formatDuration(seconds)
+                  : t("profile.apiKeys.keepImages")}
+              </option>
+            ))}
+          </SelectWithLabel>
+        </div>
+        <p className={classNames("mt-2 text-xs", SECONDARY_TEXT_COLOR_DIM)}>
+          {t("profile.apiKeys.agentHint")}
+        </p>
       </form>
 
       {newSecret && (
@@ -207,7 +278,19 @@ export function APIKeys() {
                 )}
               >
                 <div className="min-w-0">
-                  <div className="font-medium truncate">{key.name}</div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium truncate">{key.name}</span>
+                    {key.scope === ApiKeyScope.Upload && (
+                      <span className="text-xs rounded-sm px-1.5 py-0.5 bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-200">
+                        {t("profile.apiKeys.scopeUpload")}
+                      </span>
+                    )}
+                    {key.expired && (
+                      <span className="text-xs rounded-sm px-1.5 py-0.5 bg-red-100 text-red-700 dark:bg-red-900/60 dark:text-red-200">
+                        {t("profile.apiKeys.expired")}
+                      </span>
+                    )}
+                  </div>
                   <div
                     className={classNames(
                       "text-xs mt-1 flex flex-wrap gap-x-4",
@@ -227,6 +310,20 @@ export function APIKeys() {
                           })
                         : t("profile.apiKeys.neverUsed")}
                     </span>
+                    {key.expiresAt && !key.expired && (
+                      <span>
+                        {t("profile.apiKeys.expiresAt", {
+                          time: formatTime(key.expiresAt),
+                        })}
+                      </span>
+                    )}
+                    {key.imageExpiresIn && (
+                      <span>
+                        {t("profile.apiKeys.imagesExpireAfter", {
+                          duration: formatDuration(key.imageExpiresIn),
+                        })}
+                      </span>
+                    )}
                   </div>
                 </div>
                 <Button

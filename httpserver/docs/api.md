@@ -31,7 +31,10 @@ You need two environment variables from the person you work for:
 
 - `IMGDD_URL`: `{{BASE_URL}}`
 - `IMGDD_API_KEY`: an API key, created at `{{WEB_UI_URL}}/profile/api-keys`.
-  Albums need a key. Plain uploads work without one.
+  Albums need a key. Plain uploads work without one. For an agent, an
+  **upload-only key that expires** is best, with images set to expire too:
+  if the key leaks, it can only upload into its own albums, and the
+  screenshots clean themselves up. See [Authentication](#authentication).
 
 1. Create an album once per task. Give its `url` to the person; it is the page
    they watch.
@@ -74,12 +77,14 @@ Tips:
   or scrolling, which gives a blank image. Prefer a real browser session
   (Playwright, Puppeteer or the Chrome DevTools protocol) and wait for content.
 - **Set `expires_in`** (seconds) if the screenshots are only needed for a while.
+  Keys can carry an image expiry, which applies when you leave it out and is
+  the longest you may ask for.
 - Upload up to {{MAX_IMAGES}} images per request. Give one `caption` for all of
   them, or one per image in order.
 - **An image can be in several albums.** To also show a screenshot you already
   uploaded in another album, such as a summary of the task, use
   `addImagesToAlbum` with its `id` instead of uploading it again. It can have a
-  different caption there.
+  different caption there. This needs a full-access key.
 
 ## Design
 
@@ -98,13 +103,21 @@ an anonymous request.
 - Anonymous requests can only call `createImages`, without `album` or `caption`. They use the guest size
   limit, are rate limited per IP address, and are not tied to any account.
 - With an API key, images are added to the key owner's account and use their
-  size limit. Keys are created and revoked at `{{WEB_UI_URL}}/profile/api-keys`.
-- A malformed `Authorization` header, or an unknown or revoked key, fails with
-  `401 invalid_api_key`. It is never treated as anonymous.
+  size limit. Uploads are rate limited per user: a burst of 60 images, then
+  one every 2 seconds. Keys are created and revoked at `{{WEB_UI_URL}}/profile/api-keys`.
+- A malformed `Authorization` header, or an unknown, revoked or expired key,
+  fails with `401 invalid_api_key`. It is never treated as anonymous.
 - Browser session cookies and session tokens are not accepted.
 
 Keep keys secret: anyone with a key can upload to its owner's account and add
-to their albums.
+to their albums. When creating a key you can limit the damage a leak does:
+
+| Setting | Effect |
+| --- | --- |
+| Access: full | Every intention. |
+| Access: upload only | Only `createImages` and `createAlbum`. Uploads into an album work only for albums created with the same key; other albums give `album_not_found`. Other intentions fail with `403 insufficient_scope`. So a leaked key cannot list the owner's albums, or add to or change albums they have shared. |
+| Key expires | The key stops working after the chosen time, as if revoked. |
+| Images expire | The lifetime of images uploaded with the key: the default `expires_in`, and the most a request may ask for. A longer `expires_in` fails with `invalid_expires_in`. |
 
 ## createAlbum
 
@@ -164,8 +177,8 @@ A `multipart/form-data` body with these fields:
 | Field | Required | Description |
 | --- | --- | --- |
 | `image` | yes, repeatable | A file to upload, up to {{MAX_IMAGES}} per request. The file name's extension must match its content; SVG is not supported. EXIF metadata is removed. |
-| `expires_in` | no | Seconds until the images expire, from {{MIN_EXPIRES_IN}} to {{MAX_EXPIRES_IN}} (365 days). Applies to every image in the request. Without it, images never expire. Expired images are deleted by a periodic task, so they can stay available briefly after expiring. |
-| `album` | no | The `id` of an album you created. The images are added to it as they are stored. Requires the API key of the album's creator; anyone else gets `album_not_found`. |
+| `expires_in` | no | Seconds until the images expire, from {{MIN_EXPIRES_IN}} to {{MAX_EXPIRES_IN}} (365 days). Applies to every image in the request. Without it, the API key's image expiry applies, if it has one; otherwise images never expire. With a key that has an image expiry, it cannot be longer than that. Expired images are deleted by a periodic task, so they can stay available briefly after expiring. |
+| `album` | no | The `id` of an album you created. The images are added to it as they are stored. Requires the API key of the album's creator, and for an upload-only key, the key the album was created with; anyone else gets `album_not_found`. |
 | `caption` | no, needs `album` | What each image shows, displayed under it on the album page. Either one value for every image, or exactly one value per image, in the same order as the files. Each is trimmed and at most {{MAX_CAPTION}} characters. Captions are shown as plain text and belong to the image's place in this album. |
 
 The `expires_in`, `album` and `caption` fields are checked before any file is
@@ -356,9 +369,10 @@ Match on `code`; `message` may change.
 | Code | Status | Endpoint | Meaning |
 | --- | --- | --- | --- |
 | `method_not_allowed` | 405 | all | The request did not use `POST`. |
-| `invalid_api_key` | 401 | all | The `Authorization` header is malformed or the key is unknown or revoked. For every call but `createImages`, also when no key was sent. |
+| `invalid_api_key` | 401 | all | The `Authorization` header is malformed or the key is unknown, revoked or expired. For every call but `createImages`, also when no key was sent. |
 | `invalid_request` | 400 | all | The body could not be parsed: not multipart for `createImages`, or with `album`, `caption` or `expires_in` in the query string; not JSON or form data with at most one `title` and no other fields, or with `title` in the query string, for `createAlbum`; not JSON (with `Content-Type: application/json`) in the documented shape, or with unknown fields, for `addImagesToAlbum` and `removeImagesFromAlbum`; anything but no body or JSON with `after`, or `after` in the query string, for `listAlbums`. In JSON, field names are case-sensitive and each may appear only once. |
-| `rate_limited` | 429 | all | Too many requests: anonymous uploads per IP (reported per image), or album calls per user. Slow down. |
+| `insufficient_scope` | 403 | all but createImages and createAlbum | The API key is upload-only. Use a full-access key. |
+| `rate_limited` | 429 | all | Too many requests: uploads, per IP when anonymous and per user with an API key (reported per image), or album calls per user. Slow down. |
 | `internal_error` | 500 | all | Something went wrong on the server. |
 | `invalid_cursor` | 400 | listAlbums | `after` is not a `next` value from a previous `listAlbums` response. |
 | `invalid_title` | 400 | createAlbum | The title is longer than {{MAX_TITLE}} characters. |
@@ -366,9 +380,9 @@ Match on `code`; `message` may change.
 | `request_too_large` | 413 | all | The request body is larger than the instance allows. For `addImagesToAlbum` and `removeImagesFromAlbum` the limit is {{MAX_ALBUM_BODY_MIB}} MiB. |
 | `no_images` | 400 | createImages | No files were sent in the `image` field. |
 | `too_many_images` | 400 | createImages | More than {{MAX_IMAGES}} files were sent. |
-| `invalid_expires_in` | 400 | createImages | `expires_in` is not a whole number between {{MIN_EXPIRES_IN}} and {{MAX_EXPIRES_IN}}, or was sent more than once. |
+| `invalid_expires_in` | 400 | createImages | `expires_in` is not a whole number between {{MIN_EXPIRES_IN}} and {{MAX_EXPIRES_IN}}, is longer than the API key's image expiry, or was sent more than once. |
 | `invalid_album` | 400 | createImages, addImagesToAlbum, removeImagesFromAlbum | `album` is empty or missing (in createImages, an empty value; usually an unset variable), or was sent more than once (createImages). |
-| `album_not_found` | 404 | createImages, addImagesToAlbum, removeImagesFromAlbum | The album does not exist, or the API key does not belong to its creator. |
+| `album_not_found` | 404 | createImages, addImagesToAlbum, removeImagesFromAlbum | The album does not exist, the API key does not belong to its creator, or the key is upload-only and the album was not created with it. |
 | `invalid_caption` | 400 | createImages, addImagesToAlbum | A caption is too long, the number of captions is neither one nor one per image, or captions were sent without `album`. |
 | `invalid_images` | 400 | addImagesToAlbum, removeImagesFromAlbum | `images` is empty, has more than {{MAX_ALBUM_IMAGES}} entries, repeats an id, or has an id that is not an image id. |
 | `image_not_found` | 404 | addImagesToAlbum | An image does not exist, was deleted, has expired, or does not belong to the API key's owner. Nothing was added. |

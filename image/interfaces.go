@@ -127,6 +127,7 @@ type ImageRepo interface {
 	SetImagesExpiration(ids []string, expiresAt *time.Time) (int, error)
 	GetExpiredImageIds() ([]string, error)
 	CreateAlbum(title string, createdById string) (*dm.Album, error)
+	CreateAlbumWithAPIKey(title string, createdById string, apiKeyId string) (*dm.Album, error)
 	GetAlbumByIdentifier(identifier string) (*dm.Album, error)
 	ListAlbumImages(albumId string, limit int) ([]*dm.AlbumImage, int, error)
 	ListAlbumImagesAfter(albumId string, afterNumber int, limit int) ([]*dm.AlbumImage, bool, error)

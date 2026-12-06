@@ -87,7 +87,12 @@ type BlurRegionInput struct {
 }
 
 type CreateAPIKeyInput struct {
-	Name string `json:"name"`
+	Name  string      `json:"name"`
+	Scope APIKeyScope `json:"scope"`
+	// Seconds until the key expires, from 1 hour to 365 days; null for a key that never expires.
+	ExpiresIn *int `json:"expiresIn,omitempty"`
+	// Lifetime, in seconds, of images uploaded with the key, from 60 seconds to 365 days: the default, and the most an upload may ask for. Null to keep them.
+	ImageExpiresIn *int `json:"imageExpiresIn,omitempty"`
 }
 
 type CreateAPIKeyResult struct {
@@ -179,6 +184,66 @@ type ViewerResult struct {
 type WatermarkPositionInput struct {
 	X float64 `json:"x"`
 	Y float64 `json:"y"`
+}
+
+// What an API key can do.
+type APIKeyScope string
+
+const (
+	// Every API intention.
+	APIKeyScopeFull APIKeyScope = "FULL"
+	// Only uploading: createImages and createAlbum, and uploading only into albums created with the same
+	// key. It cannot list albums or add to any other album, so a leaked key reveals nothing and cannot
+	// post into albums the owner has shared.
+	APIKeyScopeUpload APIKeyScope = "UPLOAD"
+)
+
+var AllAPIKeyScope = []APIKeyScope{
+	APIKeyScopeFull,
+	APIKeyScopeUpload,
+}
+
+func (e APIKeyScope) IsValid() bool {
+	switch e {
+	case APIKeyScopeFull, APIKeyScopeUpload:
+		return true
+	}
+	return false
+}
+
+func (e APIKeyScope) String() string {
+	return string(e)
+}
+
+func (e *APIKeyScope) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = APIKeyScope(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid APIKeyScope", str)
+	}
+	return nil
+}
+
+func (e APIKeyScope) MarshalGQL(w io.Writer) {
+	fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *APIKeyScope) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e APIKeyScope) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
 }
 
 type Anchor string

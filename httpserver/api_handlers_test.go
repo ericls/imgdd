@@ -121,7 +121,7 @@ func TestAPICreateImages(t *testing.T) {
 			limiter = ratelimit.NewRateLimiter(100, 100)
 		}
 		res := httptest.NewRecorder()
-		httpserver.MakeAPICreateImagesHandler(conf, identityRepo, storageDefRepo, imageRepo, limiter).ServeHTTP(res, req)
+		httpserver.MakeAPICreateImagesHandler(conf, identityRepo, storageDefRepo, imageRepo, limiter, ratelimit.NewRateLimiter(100, 100)).ServeHTTP(res, req)
 		return res
 	}
 

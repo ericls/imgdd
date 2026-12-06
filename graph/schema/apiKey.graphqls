@@ -1,8 +1,27 @@
+"What an API key can do."
+enum APIKeyScope {
+  "Every API intention."
+  FULL
+  """
+  Only uploading: createImages and createAlbum, and uploading only into albums created with the same
+  key. It cannot list albums or add to any other album, so a leaked key reveals nothing and cannot
+  post into albums the owner has shared.
+  """
+  UPLOAD
+}
+
 type APIKey {
   id: ID!
   name: String!
   "The first characters of the key, for telling keys apart. Not a secret."
   keyPrefix: String!
+  scope: APIKeyScope!
+  "When the key stops working; null if it never expires."
+  expiresAt: Time
+  "Whether the key has expired. Expired keys are listed until revoked."
+  expired: Boolean!
+  "How long images uploaded with the key live, in seconds: the default, and the most an upload may ask for. Null to keep them."
+  imageExpiresIn: Int
   createdAt: Time!
   lastUsedAt: Time
 }
@@ -13,6 +32,11 @@ extend type Viewer {
 
 input CreateAPIKeyInput {
   name: String!
+  scope: APIKeyScope! = FULL
+  "Seconds until the key expires, from 1 hour to 365 days; null for a key that never expires."
+  expiresIn: Int
+  "Lifetime, in seconds, of images uploaded with the key, from 60 seconds to 365 days: the default, and the most an upload may ask for. Null to keep them."
+  imageExpiresIn: Int
 }
 
 type CreateAPIKeyResult {

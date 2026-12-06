@@ -21,7 +21,9 @@ const ImageMaxCaptionLength = 2000
 //   - View: anyone holding the Identifier (it is a capability URL, like an
 //     image link). An album page never reveals the image's other albums.
 //   - Create: authenticated users only, who become the owner.
-//   - Add: only the owner. Uploading into the album adds the new image;
+//   - Add: only the owner. Uploading into the album adds the new image; an
+//     upload-only API key may upload only into albums created with that same
+//     key (CanBeUploadedToWith);
 //     adding an existing image also requires owning that image, so nobody can
 //     put someone else's image on their album page.
 //   - Remove, and edit an image's caption in the album: only the owner.
@@ -39,14 +41,31 @@ type Album struct {
 	Identifier  string
 	Title       string
 	CreatedById string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	// CreatedByAPIKeyId is the API key the album was created with, or "" when
+	// it was created without one (or the key was deleted).
+	CreatedByAPIKeyId string
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
 }
 
 // CanBeEditedBy reports whether ou may add and remove the album's images and
 // edit their captions there: only the album's creator.
 func (a *Album) CanBeEditedBy(ou *OrganizationUser) bool {
 	return ou != nil && a.CreatedById == ou.Id
+}
+
+// CanBeUploadedToWith reports whether ou, calling with key (nil for none),
+// may upload images into the album. Only the creator may; an upload-only key
+// only into albums it created itself, since the ids of the owner's other
+// albums are in their share links and a leaked key must not post there.
+func (a *Album) CanBeUploadedToWith(ou *OrganizationUser, key *APIKey) bool {
+	if !a.CanBeEditedBy(ou) {
+		return false
+	}
+	if key != nil && key.Scope != APIKeyScopeFull {
+		return a.CreatedByAPIKeyId != "" && a.CreatedByAPIKeyId == key.Id
+	}
+	return true
 }
 
 // AlbumMembership is an album an image is in, with the image's caption,

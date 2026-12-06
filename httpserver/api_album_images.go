@@ -20,8 +20,8 @@ import (
 	"github.com/google/uuid"
 )
 
-const apiAddImagesToAlbumPath = "/api/v1/addImagesToAlbum"
-const apiRemoveImagesFromAlbumPath = "/api/v1/removeImagesFromAlbum"
+const apiAddImagesToAlbumPath = apiPathPrefix + apiAddImagesToAlbumIntention
+const apiRemoveImagesFromAlbumPath = apiPathPrefix + apiRemoveImagesFromAlbumIntention
 
 // apiMaxAlbumImagesPerRequest caps how many images one add or remove call
 // accepts.
@@ -185,31 +185,41 @@ func checkExactJSONFields(decoder *json.Decoder, t reflect.Type) error {
 }
 
 // apiKeyRequest runs the checks shared by the calls that need an API key:
-// POST, the key itself, and the per-user rate limit. It returns the caller,
-// or nil after writing an error response; unauthorized ends the 401 message.
+// POST, the key itself and its scope, and the per-user rate limit. It returns
+// the caller and their key, or nils after writing an error response;
+// unauthorized ends the 401 message.
 func apiKeyRequest(
 	w http.ResponseWriter,
 	r *http.Request,
 	identityRepo identity.IdentityRepo,
 	limiter *ratelimit.RateLimiter,
+	intention string,
 	unauthorized string,
-) *domainmodels.OrganizationUser {
+) (*domainmodels.OrganizationUser, *domainmodels.APIKey) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
 		writeAPIError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Use POST")
-		return nil
+		return nil, nil
 	}
-	orgUser, err := authenticateAPIRequest(r, identityRepo)
+	orgUser, key, err := authenticateAPIRequest(r, identityRepo)
 	if err != nil || orgUser == nil {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="imgdd"`)
-		writeAPIError(w, http.StatusUnauthorized, "invalid_api_key", "An API key is required "+unauthorized)
-		return nil
+		message := "An API key is required " + unauthorized
+		if err != nil {
+			message = invalidAPIKeyMessage
+		}
+		writeAPIError(w, http.StatusUnauthorized, "invalid_api_key", message)
+		return nil, nil
+	}
+	if !key.Scope.Allows(intention) {
+		writeInsufficientScope(w, intention)
+		return nil, nil
 	}
 	if limiter.IsRateLimited(orgUser.Id) {
 		writeAPIError(w, http.StatusTooManyRequests, "rate_limited", "Rate limited")
-		return nil
+		return nil, nil
 	}
-	return orgUser
+	return orgUser, key
 }
 
 // albumEditRequest runs the checks shared by the calls that change an
@@ -220,10 +230,11 @@ func albumEditRequest(
 	r *http.Request,
 	identityRepo identity.IdentityRepo,
 	limiter *ratelimit.RateLimiter,
+	intention string,
 	dest any,
 	shape string,
 ) *domainmodels.OrganizationUser {
-	orgUser := apiKeyRequest(w, r, identityRepo, limiter, "to change albums")
+	orgUser, _ := apiKeyRequest(w, r, identityRepo, limiter, intention, "to change albums")
 	if orgUser == nil {
 		return nil
 	}
@@ -323,7 +334,7 @@ func makeAPIAddImagesToAlbumHandler(
 ) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req apiAddImagesToAlbumRequest
-		orgUser := albumEditRequest(w, r, identityRepo, limiter, &req, `{"album": "...", "images": [{"id": "...", "caption": "..."}]}`)
+		orgUser := albumEditRequest(w, r, identityRepo, limiter, apiAddImagesToAlbumIntention, &req, `{"album": "...", "images": [{"id": "...", "caption": "..."}]}`)
 		if orgUser == nil {
 			return
 		}
@@ -400,7 +411,7 @@ func makeAPIRemoveImagesFromAlbumHandler(
 ) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req apiRemoveImagesFromAlbumRequest
-		orgUser := albumEditRequest(w, r, identityRepo, limiter, &req, `{"album": "...", "images": ["..."]}`)
+		orgUser := albumEditRequest(w, r, identityRepo, limiter, apiRemoveImagesFromAlbumIntention, &req, `{"album": "...", "images": ["..."]}`)
 		if orgUser == nil {
 			return
 		}

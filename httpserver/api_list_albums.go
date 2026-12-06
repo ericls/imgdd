@@ -11,7 +11,7 @@ import (
 	"github.com/ericls/imgdd/ratelimit"
 )
 
-const apiListAlbumsPath = "/api/v1/listAlbums"
+const apiListAlbumsPath = apiPathPrefix + apiListAlbumsIntention
 
 // apiListAlbumsPageSize is how many albums one listAlbums call returns.
 const apiListAlbumsPageSize = 50
@@ -81,7 +81,7 @@ func makeAPIListAlbumsHandler(
 	limiter *ratelimit.RateLimiter,
 ) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		orgUser := apiKeyRequest(w, r, identityRepo, limiter, "to list albums")
+		orgUser, _ := apiKeyRequest(w, r, identityRepo, limiter, apiListAlbumsIntention, "to list albums")
 		if orgUser == nil {
 			return
 		}

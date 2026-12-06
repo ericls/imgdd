@@ -9,17 +9,31 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
+	dm "github.com/ericls/imgdd/domainmodels"
 	"github.com/ericls/imgdd/graph/model"
 	"github.com/ericls/imgdd/identity"
 )
 
+// Expired is the resolver for the expired field.
+func (r *aPIKeyResolver) Expired(ctx context.Context, obj *model.APIKey) (bool, error) {
+	return obj.ExpiresAt != nil && !time.Now().Before(*obj.ExpiresAt), nil
+}
+
 // CreateAPIKey is the resolver for the createAPIKey field.
 func (r *mutationResolver) CreateAPIKey(ctx context.Context, input model.CreateAPIKeyInput) (*model.CreateAPIKeyResult, error) {
 	orgUser := identity.GetCurrentOrganizationUser(r.ContextUserManager, ctx)
-	apiKey, secret, err := r.IdentityRepo.CreateAPIKey(orgUser.Id, input.Name)
+	apiKey, secret, err := r.IdentityRepo.CreateAPIKeyWithOptions(orgUser.Id, input.Name, dm.APIKeyOptions{
+		Scope:                 input.Scope.ToDomain(),
+		ExpiresInSeconds:      input.ExpiresIn,
+		ImageExpiresInSeconds: input.ImageExpiresIn,
+	})
 	if err != nil {
-		if errors.Is(err, identity.ErrAPIKeyNameInvalid) {
+		if errors.Is(err, identity.ErrAPIKeyNameInvalid) ||
+			errors.Is(err, identity.ErrAPIKeyScopeInvalid) ||
+			errors.Is(err, identity.ErrAPIKeyExpiresInInvalid) ||
+			errors.Is(err, identity.ErrAPIKeyImageExpiresInInvalid) {
 			return nil, err
 		}
 		resolverLogger.Error().Err(err).Msg("Unable to create API key")
@@ -58,3 +72,8 @@ func (r *viewerResolver) APIKeys(ctx context.Context, obj *model.Viewer) ([]*mod
 	}
 	return ret, nil
 }
+
+// APIKey returns APIKeyResolver implementation.
+func (r *Resolver) APIKey() APIKeyResolver { return &aPIKeyResolver{r} }
+
+type aPIKeyResolver struct{ *Resolver }
