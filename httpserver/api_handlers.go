@@ -280,7 +280,7 @@ func writeInsufficientScope(w http.ResponseWriter, intention string) {
 // makeAPICreateImagesHandler serves POST /api/v1/createImages.
 //
 // Request: multipart/form-data with one or more files in the "image" field,
-// and optionally:
+// or one image as the raw body (see readRawImageRequest), and optionally:
 //   - "expires_in": the number of seconds after which all of the created
 //     images expire and are deleted.
 //   - "album": the id of an album, owned by the caller, to add the images to.
@@ -323,43 +323,14 @@ func makeAPICreateImagesHandler(
 			return
 		}
 
-		// These fields are read from the multipart body only; in the query
-		// string they would be dropped without a word, and an image meant
-		// for an album would silently land outside it.
-		for _, key := range []string{"album", "caption", "expires_in"} {
-			if r.URL.Query().Has(key) {
-				writeAPIError(w, http.StatusBadRequest, "invalid_request", fmt.Sprintf(
-					"Send %s as a field of the multipart body, not in the query string", key,
-				))
-				return
-			}
-		}
-
-		maxBodyBytes := apiMaxImagesPerRequest*conf.ImageMaxUploadBytes + apiMultipartOverheadBytes
-		r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
-		err = r.ParseMultipartForm(conf.ImageMaxUploadBytes)
-		// The form can be populated even when an error is returned, for example
-		// when only the query string is malformed.
-		if r.MultipartForm != nil {
-			defer r.MultipartForm.RemoveAll()
-		}
-		if err != nil {
-			writeBodyError(w, err, "Expected a multipart/form-data body")
+		files, fields, cleanup, ok := readCreateImagesRequest(w, r, conf)
+		if !ok {
 			return
 		}
-
-		fileHeaders := r.MultipartForm.File["image"]
-		if len(fileHeaders) == 0 {
-			writeAPIError(w, http.StatusBadRequest, "no_images", `Attach at least one file in the "image" field`)
-			return
-		}
-		if len(fileHeaders) > apiMaxImagesPerRequest {
-			writeAPIError(w, http.StatusBadRequest, "too_many_images", "Too many images in one request")
-			return
-		}
+		defer cleanup()
 
 		now := time.Now()
-		expiresAt, ok := parseExpiresIn(r.MultipartForm.Value["expires_in"], now)
+		expiresAt, ok := parseExpiresIn(fields["expires_in"], now)
 		if !ok {
 			writeAPIError(w, http.StatusBadRequest, "invalid_expires_in", fmt.Sprintf(
 				"expires_in must be a whole number of seconds between %d and %d",
@@ -383,12 +354,12 @@ func makeAPICreateImagesHandler(
 			}
 		}
 
-		album, albumErr := resolveUploadAlbum(r.MultipartForm.Value["album"], orgUser, key, imageRepo)
+		album, albumErr := resolveUploadAlbum(fields["album"], orgUser, key, imageRepo)
 		if albumErr != nil {
 			writeAPIError(w, albumErr.Status, albumErr.Code, albumErr.Message)
 			return
 		}
-		captions, ok := parseCaptions(r.MultipartForm.Value["caption"], len(fileHeaders))
+		captions, ok := parseCaptions(fields["caption"], len(files))
 		if !ok {
 			writeAPIError(w, http.StatusBadRequest, "invalid_caption", fmt.Sprintf(
 				"Give one caption for all images or one per image, each at most %d characters",
@@ -413,17 +384,17 @@ func makeAPICreateImagesHandler(
 			albumURL = &u
 		}
 
-		results := make([]apiCreateImagesResult, len(fileHeaders))
+		results := make([]apiCreateImagesResult, len(files))
 		status := 0
-		for i, fh := range fileHeaders {
-			results[i].Filename = fh.Filename
+		for i, file := range files {
+			results[i].Filename = file.Filename
 			opts.Caption = captions[i]
 			var uploaded *uploadedImage
 			var uploadErr *uploadError
 			if orgUser != nil && keyLimiter.IsRateLimited(orgUser.Id) {
 				uploadErr = newUploadError(http.StatusTooManyRequests, "rate_limited", "Rate limited")
 			} else {
-				uploaded, uploadErr = createUploadedImage(r, conf, orgUser, fh, storageDefRepo, imageRepo, limiter, opts)
+				uploaded, uploadErr = createUploadedImage(r, conf, orgUser, file, storageDefRepo, imageRepo, limiter, opts)
 			}
 			if uploadErr != nil {
 				results[i].Error = &apiError{Code: uploadErr.Code, Message: uploadErr.Message}
