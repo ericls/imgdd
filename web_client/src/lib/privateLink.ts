@@ -34,6 +34,16 @@ export function needsFullPageLoad(
 // new document instead, and holds the navigation until the browser leaves.
 // React Router runs loaders before it changes the URL, so the private URL
 // never enters this document's history.
+//
+// Every in-app visit to an album page therefore costs a full page load.
+// That is fine for opening a shared link, but not for an owner browsing
+// their own albums. Pages for managing albums (listing, renaming, adding
+// images) should get their own route that addresses the album by its
+// internal UUID, such as /profile/albums/<uuid>, which needs no reload: the
+// UUID does not open the public page, so analytics may record it. The
+// album's identifier, the capability that does open it, must not appear in
+// the URL of any page other than /albums/<identifier>. window.PRIVATE_LINK,
+// and the CUSTOM_JS guidance built on it, rely on that.
 export function privateLinkLoader({ request }: { request: Request }) {
   const target = new URL(request.url);
   if (!needsFullPageLoad(target, window.PRIVATE_LINK, documentLoadURL())) {
