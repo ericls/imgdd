@@ -1,8 +1,9 @@
 # imgdd HTTP API
 
-Upload images to {{BASE_URL}} from scripts, tools and AI agents. This is the
-plain-text version of {{WEB_UI_URL}}/docs/api, written to be read by programs as
-well as people.
+Upload images to {{BASE_URL}} from scripts, tools and AI agents. This
+reference is written to be read by programs as well as people. It is served as
+plain markdown at `{{BASE_URL}}/docs/api.md` and as a web page at
+{{WEB_UI_URL}}/docs/api.
 
 - Base URL: `{{BASE_URL}}`
 - Every call is a `POST` to `{{BASE_URL}}/api/v1/<intention>`.
@@ -84,7 +85,9 @@ Tips:
 The API is intention based, not resource based. Each endpoint is named after
 the one thing you want to do, such as `createImages`, and is always called with
 `POST` at `/api/v1/<intention>`. There are no resource URLs whose meaning
-changes with the HTTP method. New capabilities are added as new intentions.
+changes with the HTTP method, so the URL alone tells you what a request does.
+New capabilities are added as new intentions rather than by changing existing
+ones, and an intention keeps its behavior for the lifetime of its API version.
 
 ## Authentication
 
@@ -165,6 +168,27 @@ A `multipart/form-data` body with these fields:
 The `expires_in`, `album` and `caption` fields are checked before any file is
 stored. If one is invalid, nothing is uploaded. Send them as fields of the
 multipart body: in the query string they are rejected with `invalid_request`.
+
+With curl, anonymously, or with an API key and an expiry of one hour:
+
+```sh
+curl -F "image=@photo.png" {{BASE_URL}}/api/v1/createImages
+curl -H "Authorization: Bearer $IMGDD_API_KEY" -F "image=@photo.png" \
+  -F "expires_in=3600" {{BASE_URL}}/api/v1/createImages
+```
+
+With JavaScript:
+
+```js
+const form = new FormData();
+form.append("image", file, file.name);
+const res = await fetch("{{BASE_URL}}/api/v1/createImages", {
+  method: "POST",
+  headers: { Authorization: `Bearer ${apiKey}` }, // omit for anonymous
+  body: form,
+});
+const { results } = await res.json();
+```
 
 ### Response
 
