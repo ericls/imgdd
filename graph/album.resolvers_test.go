@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/ericls/imgdd/domainmodels"
+	"github.com/ericls/imgdd/image"
 
 	"github.com/99designs/gqlgen/client"
 	"github.com/google/uuid"
@@ -231,6 +232,110 @@ func tPublicAlbumShowsEachAlbumsOwnCaption(t *testing.T, tc *TestContext) {
 	require.Equal(t, "step 3: button still wraps", *resp.PublicAlbum.Images[0].Caption)
 }
 
+type publicAlbumAfterResp struct {
+	PublicAlbum *struct {
+		ID          string
+		ImagesAfter struct {
+			Truncated bool
+			Images    []struct {
+				Caption *string
+				Number  int
+				Image   struct {
+					ID  string
+					URL string
+				}
+			}
+		}
+	}
+}
+
+func queryPublicAlbumAfter(tc *TestContext, id string, number int) (*publicAlbumAfterResp, error) {
+	var resp publicAlbumAfterResp
+	err := tc.client.Post(`
+	query publicAlbumAfter($id: ID!, $number: Int!) {
+		publicAlbum(id: $id) {
+			id
+			imagesAfter(number: $number) {
+				truncated
+				images {
+					caption
+					number
+					image { id url }
+				}
+			}
+		}
+	}`, &resp, client.Var("id", id), client.Var("number", number))
+	return &resp, err
+}
+
+// countingImageRepo counts full album listings.
+type countingImageRepo struct {
+	image.ImageRepo
+	listings int
+}
+
+func (r *countingImageRepo) ListAlbumImages(albumId string, limit int) ([]*domainmodels.AlbumImage, int, error) {
+	r.listings++
+	return r.ImageRepo.ListAlbumImages(albumId, limit)
+}
+
+// A page polls imagesAfter with the number of the last image it shows and
+// gets only what was added since.
+func tPublicAlbumImagesAfter(t *testing.T, tc *TestContext) {
+	sd := createStorageDefinition(t, tc)
+	owner := tc.forceAuthenticate()
+	album, err := tc.imageRepo.CreateAlbum("polled", owner.Id)
+	require.NoError(t, err)
+	first := createAlbumImage(t, tc, owner.Id, sd.Id, album.Id, "first")
+	removed := createAlbumImage(t, tc, owner.Id, sd.Id, album.Id, "")
+	_, err = tc.imageRepo.RemoveImagesFromAlbum(album.Id, []string{removed.Id})
+	require.NoError(t, err)
+
+	counting := &countingImageRepo{ImageRepo: tc.resolver.ImageRepo}
+	tc.resolver.ImageRepo = counting
+	defer func() { tc.resolver.ImageRepo = counting.ImageRepo }()
+
+	tc.clearAuthenticationInfo()
+	resp, err := queryPublicAlbumAfter(tc, album.Identifier, 1)
+	require.NoError(t, err)
+	require.Equal(t, album.Identifier, resp.PublicAlbum.ID)
+	require.Empty(t, resp.PublicAlbum.ImagesAfter.Images)
+	require.False(t, resp.PublicAlbum.ImagesAfter.Truncated)
+	// A poll does not list or count the whole album.
+	require.Zero(t, counting.listings)
+
+	second := createAlbumImage(t, tc, owner.Id, sd.Id, album.Id, "second")
+	third := createAlbumImage(t, tc, owner.Id, sd.Id, album.Id, "third")
+	resp, err = queryPublicAlbumAfter(tc, album.Identifier, 1)
+	require.NoError(t, err)
+	got := resp.PublicAlbum.ImagesAfter
+	require.False(t, got.Truncated)
+	require.Len(t, got.Images, 2)
+	require.Equal(t, second.Id, got.Images[0].Image.ID)
+	require.Equal(t, 3, got.Images[0].Number)
+	require.Equal(t, "second", *got.Images[0].Caption)
+	require.NotEmpty(t, got.Images[0].Image.URL)
+	require.Equal(t, third.Id, got.Images[1].Image.ID)
+	require.Equal(t, 4, got.Images[1].Number)
+	require.Zero(t, counting.listings)
+
+	// More new images than the page can list: it should load the album again.
+	tc.resolver.PublicAlbumMaxImages = 1
+	defer func() { tc.resolver.PublicAlbumMaxImages = 0 }()
+	resp, err = queryPublicAlbumAfter(tc, album.Identifier, 0)
+	require.NoError(t, err)
+	got = resp.PublicAlbum.ImagesAfter
+	require.True(t, got.Truncated)
+	require.Len(t, got.Images, 1)
+	require.Equal(t, first.Id, got.Images[0].Image.ID)
+
+	// The full query still lists the album.
+	full, err := queryPublicAlbum(tc, album.Identifier)
+	require.NoError(t, err)
+	require.Equal(t, 3, full.PublicAlbum.ImageCount)
+	require.Equal(t, 1, counting.listings)
+}
+
 func TestAlbumResolvers(t *testing.T) {
 	tc := newTestContext(t)
 	tc.runTestCases(
@@ -240,5 +345,6 @@ func TestAlbumResolvers(t *testing.T) {
 		tPublicAlbumKeepsNewestImagesWhenTruncated,
 		tPublicAlbumNumbersKeepGaps,
 		tPublicAlbumShowsEachAlbumsOwnCaption,
+		tPublicAlbumImagesAfter,
 	)
 }

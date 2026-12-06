@@ -1,6 +1,6 @@
 import React from "react";
 import { Link, useParams } from "react-router";
-import { useQuery } from "@apollo/client/react";
+import { useApolloClient, useQuery } from "@apollo/client/react";
 import classNames from "classnames";
 import { useTranslation } from "react-i18next";
 import { gql } from "~src/__generated__";
@@ -15,10 +15,16 @@ import {
 import { FullScreenLoader } from "~src/ui/fullscreenLoader";
 import { useHumanizeDateTime } from "~src/lib/humanizeDateTime";
 import { absoluteURL } from "~src/lib/url";
+import { appendAlbumImages, lastAlbumImageNumber } from "~src/lib/albumImages";
 import { routes } from "~src/routes";
 
-// How often the page checks for new images while it is visible.
+// How often the page checks for new images while it is visible. A check only
+// asks for images added since the last one shown.
 const POLL_INTERVAL_MS = 5000;
+// How often the whole album is loaded again while the page is visible, to
+// drop removed and expired images and correct the count. It is also loaded
+// again whenever the page becomes visible.
+const RELOAD_INTERVAL_MS = 60000;
 // How close to the bottom (in px) still counts as following the latest image.
 const FOLLOW_THRESHOLD_PX = 200;
 
@@ -52,6 +58,20 @@ const PublicAlbumDoc = gql(`
   }
 `);
 
+const PublicAlbumImagesAfterDoc = gql(`
+  query PublicAlbumImagesAfter($id: ID!, $number: Int!) {
+    publicAlbum(id: $id) {
+      id
+      imagesAfter(number: $number) {
+        truncated
+        images {
+          ...PublicAlbumImageFields
+        }
+      }
+    }
+  }
+`);
+
 function isNearBottom() {
   const doc = document.documentElement;
   return (
@@ -67,16 +87,76 @@ function scrollToBottom(behavior: ScrollBehavior) {
 export function AlbumPage() {
   const { albumId } = useParams<{ albumId: string }>();
   const { t } = useTranslation();
-  const { data, error } = useQuery(PublicAlbumDoc, {
+  const client = useApolloClient();
+  const { data, error, refetch } = useQuery(PublicAlbumDoc, {
     variables: { id: albumId ?? "" },
     skip: !albumId,
-    pollInterval: POLL_INTERVAL_MS,
+    pollInterval: RELOAD_INTERVAL_MS,
     // Don't poll from background tabs.
     skipPollAttempt: () => document.hidden,
   });
   const album = data?.publicAlbum;
   const images = album?.images;
   const shownCount = images?.length ?? 0;
+
+  // Poll for images added since the last one shown, and add them to the
+  // album in the cache. Each poll reads the list from the cache, so it
+  // continues from what the page shows now, full reloads included.
+  const loaded = album != null;
+  React.useEffect(() => {
+    if (!albumId || !loaded) return;
+    const albumQuery = { query: PublicAlbumDoc, variables: { id: albumId } };
+    let active = true;
+    let inFlight = false;
+    const poll = async () => {
+      const shown = client.cache.readQuery(albumQuery)?.publicAlbum?.images;
+      if (document.hidden || inFlight || !shown) return;
+      const after = lastAlbumImageNumber(shown);
+      inFlight = true;
+      try {
+        const result = await client.query({
+          query: PublicAlbumImagesAfterDoc,
+          variables: { id: albumId, number: after },
+          // Each result is merged into the album below; caching it under
+          // its number would only keep stale copies.
+          fetchPolicy: "no-cache",
+        });
+        if (!active) return;
+        const update = result.data?.publicAlbum?.imagesAfter;
+        if (!update || update.truncated) {
+          // The album is gone, or more was added than one poll lists.
+          void refetch();
+          return;
+        }
+        if (update.images.length === 0) return;
+        client.cache.updateQuery(albumQuery, (current) =>
+          current?.publicAlbum
+            ? {
+                ...current,
+                publicAlbum: appendAlbumImages(
+                  current.publicAlbum,
+                  update.images,
+                ),
+              }
+            : current,
+        );
+      } catch {
+        // Try again at the next poll; the full reload reports errors.
+      } finally {
+        inFlight = false;
+      }
+    };
+    const timer = window.setInterval(poll, POLL_INTERVAL_MS);
+    const onVisibilityChange = () => {
+      if (!document.hidden) void refetch();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [albumId, loaded, client, refetch]);
 
   // Follow new images like a log: keep the latest in view while the reader
   // is at the bottom, otherwise offer a button instead of jumping.

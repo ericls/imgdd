@@ -288,15 +288,7 @@ func (repo *DBImageRepo) ListAlbumImages(albumId string, limit int) ([]*dm.Album
 	if err := stmt.Query(repo.DB, &dest); err != nil && !errors.Is(err, qrm.ErrNoRows) {
 		return nil, 0, err
 	}
-	images := make([]*dm.AlbumImage, len(dest))
-	for i := range dest {
-		images[i] = &dm.AlbumImage{
-			Image:   imageFromRow(&dest[i].Image),
-			Caption: utils.SafeDeref(dest[i].Caption),
-			AddedAt: dest[i].AddedAt,
-			Number:  int(dest[i].Number),
-		}
-	}
+	images := albumImagesFromRows(dest)
 	if limit > 0 {
 		slices.Reverse(images)
 	}
@@ -305,4 +297,52 @@ func (repo *DBImageRepo) ListAlbumImages(albumId string, limit int) ([]*dm.Album
 		count = int(dest[0].Total)
 	}
 	return images, count, nil
+}
+
+// ListAlbumImagesAfter returns the album's live images numbered above
+// afterNumber, oldest first, and whether there are more than limit of them,
+// in which case only the first limit are returned. It is what a live view
+// polls: with nothing new it reads no image rows. Numbers are taken in
+// commit order (see AddImagesToAlbum), so an image committed after a poll
+// always gets a number above everything that poll could see.
+func (repo *DBImageRepo) ListAlbumImagesAfter(albumId string, afterNumber int, limit int) ([]*dm.AlbumImage, bool, error) {
+	parsed, err := uuid.Parse(albumId)
+	if err != nil {
+		return nil, false, err
+	}
+	stmt := SELECT(AlbumImageTable.AllColumns, ImageTable.AllColumns).
+		FROM(AlbumImageTable.INNER_JOIN(ImageTable, ImageTable.ID.EQ(AlbumImageTable.ImageID))).
+		WHERE(
+			AlbumImageTable.AlbumID.EQ(UUID(parsed)).
+				AND(AlbumImageTable.Number.GT(Int(int64(afterNumber)))).
+				AND(ImageTable.DeletedAt.IS_NULL()).
+				AND(ImageTable.ExpiresAt.IS_NULL().OR(ImageTable.ExpiresAt.GT(NOW()))),
+		).
+		ORDER_BY(AlbumImageTable.Number.ASC())
+	if limit > 0 {
+		// One more than asked, to tell whether there are more.
+		stmt = stmt.LIMIT(int64(limit) + 1)
+	}
+	dest := []albumImageRow{}
+	if err := stmt.Query(repo.DB, &dest); err != nil && !errors.Is(err, qrm.ErrNoRows) {
+		return nil, false, err
+	}
+	more := limit > 0 && len(dest) > limit
+	if more {
+		dest = dest[:limit]
+	}
+	return albumImagesFromRows(dest), more, nil
+}
+
+func albumImagesFromRows(rows []albumImageRow) []*dm.AlbumImage {
+	images := make([]*dm.AlbumImage, len(rows))
+	for i := range rows {
+		images[i] = &dm.AlbumImage{
+			Image:   imageFromRow(&rows[i].Image),
+			Caption: utils.SafeDeref(rows[i].Caption),
+			AddedAt: rows[i].AddedAt,
+			Number:  int(rows[i].Number),
+		}
+	}
+	return images
 }

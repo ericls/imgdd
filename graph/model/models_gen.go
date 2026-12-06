@@ -64,6 +64,14 @@ type PageInfo struct {
 	HasPreviousPage bool `json:"hasPreviousPage"`
 }
 
+// Images added to an album since a given image.
+type PublicAlbumNewImages struct {
+	// The new images, oldest first. At most as many as `PublicAlbum.images` can list.
+	Images []*PublicAlbumImage `json:"images"`
+	// Whether more images were added than are listed here. Load the album again to catch up then.
+	Truncated bool `json:"truncated"`
+}
+
 type Query struct {
 }
 

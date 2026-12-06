@@ -3,6 +3,9 @@ package model
 import "time"
 
 type PublicAlbum struct {
+	// AlbumID is the album's internal id, used to resolve imagesAfter. It is
+	// not part of the schema.
+	AlbumID string `json:"-"`
 	// ID is the album's public identifier, never its internal id.
 	ID         string              `json:"id"`
 	Title      string              `json:"title"`
