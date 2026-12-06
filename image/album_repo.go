@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"slices"
+	"time"
 	"unicode/utf8"
 
 	"github.com/ericls/imgdd/db"
@@ -34,12 +35,18 @@ func newAlbumIdentifier() (string, error) {
 }
 
 func albumFromRow(row *model.AlbumTable) *dm.Album {
+	// The creator is gone when their organization user was deleted.
+	createdById := ""
+	if row.CreatedByID != nil {
+		createdById = row.CreatedByID.String()
+	}
 	return &dm.Album{
 		Id:          row.ID.String(),
 		Identifier:  row.Identifier,
 		Title:       row.Title,
-		CreatedById: utils.SafeDerefWithDefault(row.CreatedByID, ZeroUUID).String(),
+		CreatedById: createdById,
 		CreatedAt:   row.CreatedAt,
+		UpdatedAt:   row.UpdatedAt,
 	}
 }
 
@@ -345,4 +352,275 @@ func albumImagesFromRows(rows []albumImageRow) []*dm.AlbumImage {
 		}
 	}
 	return images
+}
+
+// GetAlbumById returns the live album with the given internal id, or nil if
+// there is none.
+func (repo *DBImageRepo) GetAlbumById(id string) (*dm.Album, error) {
+	parsed, err := uuid.Parse(id)
+	if err != nil {
+		return nil, nil
+	}
+	stmt := AlbumTable.
+		SELECT(AlbumTable.AllColumns).
+		FROM(AlbumTable).
+		WHERE(AlbumTable.ID.EQ(UUID(parsed)).AND(AlbumTable.DeletedAt.IS_NULL())).
+		LIMIT(1)
+	dest := []model.AlbumTable{}
+	if err := stmt.Query(repo.DB, &dest); err != nil {
+		return nil, err
+	}
+	if len(dest) == 0 {
+		return nil, nil
+	}
+	return albumFromRow(&dest[0]), nil
+}
+
+// AlbumCursor marks a place in ListAlbums' order, newest first: the
+// creation time and id of the last album of the previous page.
+type AlbumCursor struct {
+	CreatedAt time.Time
+	Id        string
+}
+
+// ListAlbumsFilters selects albums for ListAlbums and CountAlbums.
+type ListAlbumsFilters struct {
+	// CreatedById limits the list to one owner's albums; empty for all.
+	CreatedById string
+}
+
+func (f ListAlbumsFilters) condition() (BoolExpression, error) {
+	condition := AlbumTable.DeletedAt.IS_NULL()
+	if f.CreatedById != "" {
+		owner, err := uuid.Parse(f.CreatedById)
+		if err != nil {
+			return nil, err
+		}
+		condition = condition.AND(AlbumTable.CreatedByID.EQ(UUID(owner)))
+	}
+	return condition, nil
+}
+
+// ListAlbums returns live albums, newest first, after the cursor if one is
+// given, and whether there are more than limit of them.
+func (repo *DBImageRepo) ListAlbums(filters ListAlbumsFilters, after *AlbumCursor, limit int) ([]*dm.Album, bool, error) {
+	condition, err := filters.condition()
+	if err != nil {
+		return nil, false, err
+	}
+	if after != nil {
+		afterId, err := uuid.Parse(after.Id)
+		if err != nil {
+			return nil, false, err
+		}
+		at := TimestampzT(after.CreatedAt)
+		condition = condition.AND(
+			AlbumTable.CreatedAt.LT(at).OR(AlbumTable.CreatedAt.EQ(at).AND(AlbumTable.ID.LT(UUID(afterId)))),
+		)
+	}
+	stmt := AlbumTable.
+		SELECT(AlbumTable.AllColumns).
+		FROM(AlbumTable).
+		WHERE(condition).
+		ORDER_BY(AlbumTable.CreatedAt.DESC(), AlbumTable.ID.DESC()).
+		LIMIT(int64(limit) + 1)
+	dest := []model.AlbumTable{}
+	if err := stmt.Query(repo.DB, &dest); err != nil && !errors.Is(err, qrm.ErrNoRows) {
+		return nil, false, err
+	}
+	more := len(dest) > limit
+	if more {
+		dest = dest[:limit]
+	}
+	albums := make([]*dm.Album, len(dest))
+	for i := range dest {
+		albums[i] = albumFromRow(&dest[i])
+	}
+	return albums, more, nil
+}
+
+// CountAlbums counts the live albums ListAlbums lists with these filters.
+func (repo *DBImageRepo) CountAlbums(filters ListAlbumsFilters) (int, error) {
+	condition, err := filters.condition()
+	if err != nil {
+		return 0, err
+	}
+	var dest struct {
+		Count int64 `alias:"count"`
+	}
+	if err := SELECT(COUNT(STAR).AS("count")).FROM(AlbumTable).WHERE(condition).Query(repo.DB, &dest); err != nil {
+		return 0, err
+	}
+	return int(dest.Count), nil
+}
+
+// CountAlbumImages counts the live images in each of the given albums, by
+// album id. Albums without live images are left out of the map.
+func (repo *DBImageRepo) CountAlbumImages(albumIds []string) (map[string]int, error) {
+	counts := make(map[string]int, len(albumIds))
+	if len(albumIds) == 0 {
+		return counts, nil
+	}
+	ids := make([]Expression, len(albumIds))
+	for i, id := range albumIds {
+		parsed, err := uuid.Parse(id)
+		if err != nil {
+			return nil, err
+		}
+		ids[i] = UUID(parsed)
+	}
+	stmt := SELECT(AlbumImageTable.AlbumID.AS("album_count.album_id"), COUNT(STAR).AS("album_count.count")).
+		FROM(AlbumImageTable.INNER_JOIN(ImageTable, ImageTable.ID.EQ(AlbumImageTable.ImageID))).
+		WHERE(
+			AlbumImageTable.AlbumID.IN(ids...).
+				AND(ImageTable.DeletedAt.IS_NULL()).
+				AND(ImageTable.ExpiresAt.IS_NULL().OR(ImageTable.ExpiresAt.GT(NOW()))),
+		).
+		GROUP_BY(AlbumImageTable.AlbumID)
+	var dest []struct {
+		AlbumID uuid.UUID `alias:"album_count.album_id"`
+		Count   int64     `alias:"album_count.count"`
+	}
+	if err := stmt.Query(repo.DB, &dest); err != nil && !errors.Is(err, qrm.ErrNoRows) {
+		return nil, err
+	}
+	for _, row := range dest {
+		counts[row.AlbumID.String()] = int(row.Count)
+	}
+	return counts, nil
+}
+
+// UpdateAlbumTitle renames a live album and returns it, or nil if there is
+// no such album. Permission checks are the caller's job; see dm.Album.
+func (repo *DBImageRepo) UpdateAlbumTitle(albumId string, title string) (*dm.Album, error) {
+	if utf8.RuneCountInString(title) > dm.AlbumMaxTitleLength {
+		return nil, ErrAlbumTitleTooLong
+	}
+	parsed, err := uuid.Parse(albumId)
+	if err != nil {
+		return nil, nil
+	}
+	stmt := AlbumTable.
+		UPDATE(AlbumTable.Title, AlbumTable.UpdatedAt).
+		SET(String(title), NOW()).
+		WHERE(AlbumTable.ID.EQ(UUID(parsed)).AND(AlbumTable.DeletedAt.IS_NULL())).
+		RETURNING(AlbumTable.AllColumns)
+	dest := []model.AlbumTable{}
+	if err := stmt.Query(repo.DB, &dest); err != nil && !errors.Is(err, qrm.ErrNoRows) {
+		return nil, err
+	}
+	if len(dest) == 0 {
+		return nil, nil
+	}
+	return albumFromRow(&dest[0]), nil
+}
+
+// DeleteAlbum soft-deletes a live album: its page and API calls stop
+// working, and its images are kept. It reports whether there was such an
+// album. Permission checks are the caller's job; see dm.Album.
+func (repo *DBImageRepo) DeleteAlbum(albumId string) (bool, error) {
+	parsed, err := uuid.Parse(albumId)
+	if err != nil {
+		return false, nil
+	}
+	result, err := AlbumTable.
+		UPDATE(AlbumTable.DeletedAt, AlbumTable.UpdatedAt).
+		SET(NOW(), NOW()).
+		WHERE(AlbumTable.ID.EQ(UUID(parsed)).AND(AlbumTable.DeletedAt.IS_NULL())).
+		Exec(repo.DB)
+	if err != nil {
+		return false, err
+	}
+	deleted, err := result.RowsAffected()
+	return deleted > 0, err
+}
+
+// UpdateAlbumImageCaption sets an image's caption in an album ("" for none)
+// and returns the image's updated place there, or nil when the album is
+// deleted, the image is deleted, or the image is not in the album; nothing
+// is changed then. Permission checks are the caller's job; see dm.Album.
+func (repo *DBImageRepo) UpdateAlbumImageCaption(albumId string, imageId string, caption string) (*dm.AlbumImage, error) {
+	if utf8.RuneCountInString(caption) > dm.ImageMaxCaptionLength {
+		return nil, ErrCaptionTooLong
+	}
+	parsedAlbum, err := uuid.Parse(albumId)
+	if err != nil {
+		return nil, nil
+	}
+	parsedImage, err := uuid.Parse(imageId)
+	if err != nil {
+		return nil, nil
+	}
+	img, err := repo.GetImageById(imageId)
+	if errors.Is(err, qrm.ErrNoRows) || (err == nil && img == nil) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var value Expression = NULL
+	if caption != "" {
+		value = String(caption)
+	}
+	// The album and image are checked again here, so a delete that commits
+	// after the checks above still prevents the change.
+	stmt := AlbumImageTable.
+		UPDATE(AlbumImageTable.Caption).
+		SET(value).
+		WHERE(
+			AlbumImageTable.AlbumID.EQ(UUID(parsedAlbum)).
+				AND(AlbumImageTable.ImageID.EQ(UUID(parsedImage))).
+				AND(EXISTS(
+					SELECT(AlbumTable.ID).FROM(AlbumTable).
+						WHERE(AlbumTable.ID.EQ(UUID(parsedAlbum)).AND(AlbumTable.DeletedAt.IS_NULL())),
+				)).
+				AND(EXISTS(
+					SELECT(ImageTable.ID).FROM(ImageTable).
+						WHERE(ImageTable.ID.EQ(UUID(parsedImage)).AND(ImageTable.DeletedAt.IS_NULL())),
+				)),
+		).
+		RETURNING(AlbumImageTable.AllColumns)
+	dest := []model.AlbumImageTable{}
+	if err := stmt.Query(repo.DB, &dest); err != nil && !errors.Is(err, qrm.ErrNoRows) {
+		return nil, err
+	}
+	if len(dest) == 0 {
+		return nil, nil
+	}
+	return &dm.AlbumImage{
+		Image:   img,
+		Caption: utils.SafeDeref(dest[0].Caption),
+		AddedAt: dest[0].AddedAt,
+		Number:  int(dest[0].Number),
+	}, nil
+}
+
+// ListImageAlbums returns the live albums an image is in, in the order it
+// was added to them, with its caption and number in each.
+func (repo *DBImageRepo) ListImageAlbums(imageId string) ([]*dm.AlbumMembership, error) {
+	parsed, err := uuid.Parse(imageId)
+	if err != nil {
+		return nil, nil
+	}
+	stmt := SELECT(AlbumImageTable.AllColumns, AlbumTable.AllColumns).
+		FROM(AlbumImageTable.INNER_JOIN(AlbumTable, AlbumTable.ID.EQ(AlbumImageTable.AlbumID))).
+		WHERE(AlbumImageTable.ImageID.EQ(UUID(parsed)).AND(AlbumTable.DeletedAt.IS_NULL())).
+		ORDER_BY(AlbumImageTable.AddedAt.ASC())
+	var dest []struct {
+		model.AlbumImageTable
+		Album model.AlbumTable
+	}
+	if err := stmt.Query(repo.DB, &dest); err != nil && !errors.Is(err, qrm.ErrNoRows) {
+		return nil, err
+	}
+	memberships := make([]*dm.AlbumMembership, len(dest))
+	for i := range dest {
+		memberships[i] = &dm.AlbumMembership{
+			Album:   albumFromRow(&dest[i].Album),
+			Caption: utils.SafeDeref(dest[i].Caption),
+			AddedAt: dest[i].AddedAt,
+			Number:  int(dest[i].Number),
+		}
+	}
+	return memberships, nil
 }

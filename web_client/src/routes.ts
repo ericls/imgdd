@@ -25,6 +25,11 @@ export const routes = {
     root: `/${routeSegments.profile}`,
     images: `/${routeSegments.profile}/${routeSegments.images}`,
     apiKeys: `/${routeSegments.profile}/${routeSegments.apiKeys}`,
+    albums: `/${routeSegments.profile}/${routeSegments.albums}`,
+    // Addressed by the album's internal id, not its identifier: this page
+    // is an ordinary page that analytics may record.
+    album: (albumId: string) =>
+      `/${routeSegments.profile}/${routeSegments.albums}/${albumId}`,
     image: (imageId: string) =>
       `/${routeSegments.profile}/${routeSegments.images}/${imageId}`,
     editImage: (imageId: string) =>

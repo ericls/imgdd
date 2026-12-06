@@ -19,6 +19,7 @@ plain markdown at `{{BASE_URL}}/docs/api.md` and as a web page at
 - [createImages](#createimages)
 - [addImagesToAlbum](#addimagestoalbum)
 - [removeImagesFromAlbum](#removeimagesfromalbum)
+- [listAlbums](#listalbums)
 - [Error codes](#error-codes)
 
 ## Quick start: screenshots from an AI agent
@@ -144,6 +145,8 @@ without a title is shown as "Untitled album".
   album when they are uploaded into it, or with `addImagesToAlbum`. An image
   can be in any number of albums, with a different caption in each. An album
   page never shows which other albums its images are in.
+- Albums are renamed and deleted at `{{WEB_UI_URL}}/profile/albums`.
+  Deleting an album makes its link stop working; its images are kept.
 
 Album creation is rate limited per user.
 
@@ -307,6 +310,45 @@ ignored.
 {"album": {"id": "O96EBCnmxZoNOUE4rJDw0A", "url": "{{WEB_UI_URL}}/albums/O96EBCnmxZoNOUE4rJDw0A", "title": "Fix login page layout"}, "removed": 1}
 ```
 
+## listAlbums
+
+`POST {{BASE_URL}}/api/v1/listAlbums`
+
+Lists the albums you created, newest first, {{LIST_ALBUMS_PAGE}} per page, so
+you can find an album again. Requires an API key.
+
+### Request
+
+No body for the first page. For the next one, send the previous response's
+`next` as `after`:
+
+```json
+{"after": "MjAyNi0xMi0wNlQxMDowMDowMFp8..."}
+```
+
+with `Content-Type: application/json`. Other fields, and `after` in the query
+string, are rejected.
+
+### Response
+
+```json
+{
+  "albums": [
+    {
+      "id": "O96EBCnmxZoNOUE4rJDw0A",
+      "url": "{{WEB_UI_URL}}/albums/O96EBCnmxZoNOUE4rJDw0A",
+      "title": "Fix login page layout",
+      "createdAt": "2026-12-06T10:00:00Z",
+      "imageCount": 3
+    }
+  ],
+  "next": null
+}
+```
+
+- `imageCount` counts images that have not been deleted or expired.
+- `next` is `null` on the last page.
+
 ## Error codes
 
 Match on `code`; `message` may change.
@@ -315,9 +357,10 @@ Match on `code`; `message` may change.
 | --- | --- | --- | --- |
 | `method_not_allowed` | 405 | all | The request did not use `POST`. |
 | `invalid_api_key` | 401 | all | The `Authorization` header is malformed or the key is unknown or revoked. For every call but `createImages`, also when no key was sent. |
-| `invalid_request` | 400 | all | The body could not be parsed: not multipart for `createImages`, or with `album`, `caption` or `expires_in` in the query string; not JSON or form data with at most one `title` and no other fields, or with `title` in the query string, for `createAlbum`; not JSON (with `Content-Type: application/json`) in the documented shape, or with unknown fields, for `addImagesToAlbum` and `removeImagesFromAlbum`. In JSON, field names are case-sensitive and each may appear only once. |
+| `invalid_request` | 400 | all | The body could not be parsed: not multipart for `createImages`, or with `album`, `caption` or `expires_in` in the query string; not JSON or form data with at most one `title` and no other fields, or with `title` in the query string, for `createAlbum`; not JSON (with `Content-Type: application/json`) in the documented shape, or with unknown fields, for `addImagesToAlbum` and `removeImagesFromAlbum`; anything but no body or JSON with `after`, or `after` in the query string, for `listAlbums`. In JSON, field names are case-sensitive and each may appear only once. |
 | `rate_limited` | 429 | all | Too many requests: anonymous uploads per IP (reported per image), or album calls per user. Slow down. |
 | `internal_error` | 500 | all | Something went wrong on the server. |
+| `invalid_cursor` | 400 | listAlbums | `after` is not a `next` value from a previous `listAlbums` response. |
 | `invalid_title` | 400 | createAlbum | The title is longer than {{MAX_TITLE}} characters. |
 | `upload_disabled` | 403 | createImages | This instance is not accepting new images. |
 | `request_too_large` | 413 | all | The request body is larger than the instance allows. For `addImagesToAlbum` and `removeImagesFromAlbum` the limit is {{MAX_ALBUM_BODY_MIB}} MiB. |

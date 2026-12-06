@@ -30,6 +30,7 @@ func NewExecutableSchema(cfg Config) graphql.ExecutableSchema {
 type Config = graphql.Config[ResolverRoot, DirectiveRoot, ComplexityRoot]
 
 type ResolverRoot interface {
+	Album() AlbumResolver
 	Image() ImageResolver
 	Mutation() MutationResolver
 	PublicAlbum() PublicAlbumResolver
@@ -55,6 +56,42 @@ type ComplexityRoot struct {
 		Name       func(childComplexity int) int
 	}
 
+	AddImagesToAlbumResult struct {
+		Added func(childComplexity int) int
+		Album func(childComplexity int) int
+	}
+
+	Album struct {
+		CreatedAt     func(childComplexity int) int
+		CreatedBy     func(childComplexity int) int
+		ID            func(childComplexity int) int
+		Identifier    func(childComplexity int) int
+		ImageCount    func(childComplexity int) int
+		Images        func(childComplexity int, afterNumber int, limit int) int
+		Title         func(childComplexity int) int
+		UpdatedAt     func(childComplexity int) int
+		ViewerCanEdit func(childComplexity int) int
+	}
+
+	AlbumImage struct {
+		AddedAt func(childComplexity int) int
+		Caption func(childComplexity int) int
+		Image   func(childComplexity int) int
+		Number  func(childComplexity int) int
+	}
+
+	AlbumImagesPage struct {
+		HasMore func(childComplexity int) int
+		Images  func(childComplexity int) int
+	}
+
+	AlbumsResult struct {
+		Albums      func(childComplexity int) int
+		EndCursor   func(childComplexity int) int
+		HasNextPage func(childComplexity int) int
+		TotalCount  func(childComplexity int) int
+	}
+
 	ApplyBlurResult struct {
 		Image func(childComplexity int) int
 	}
@@ -66,6 +103,10 @@ type ComplexityRoot struct {
 	CreateAPIKeyResult struct {
 		APIKey func(childComplexity int) int
 		Secret func(childComplexity int) int
+	}
+
+	DeleteAlbumResult struct {
+		ID func(childComplexity int) int
 	}
 
 	DeleteImageResult struct {
@@ -83,6 +124,7 @@ type ComplexityRoot struct {
 	}
 
 	Image struct {
+		Albums          func(childComplexity int) int
 		Changes         func(childComplexity int) int
 		CreatedAt       func(childComplexity int) int
 		CreatedBy       func(childComplexity int) int
@@ -99,6 +141,13 @@ type ComplexityRoot struct {
 		Root            func(childComplexity int) int
 		StoredImages    func(childComplexity int) int
 		URL             func(childComplexity int) int
+	}
+
+	ImageAlbumMembership struct {
+		AddedAt func(childComplexity int) int
+		Album   func(childComplexity int) int
+		Caption func(childComplexity int) int
+		Number  func(childComplexity int) int
 	}
 
 	ImageEdge struct {
@@ -121,18 +170,24 @@ type ComplexityRoot struct {
 	}
 
 	Mutation struct {
+		AddImagesToAlbum                   func(childComplexity int, input model.AddImagesToAlbumInput) int
 		ApplyBlur                          func(childComplexity int, input model.ApplyBlurInput) int
 		ApplyWatermark                     func(childComplexity int, input model.ApplyWatermarkInput) int
 		Authenticate                       func(childComplexity int, email string, password string, organizationID *string) int
 		CheckStorageDefinitionConnectivity func(childComplexity int, input model.CheckStorageDefinitionConnectivityInput) int
 		CreateAPIKey                       func(childComplexity int, input model.CreateAPIKeyInput) int
+		CreateAlbum                        func(childComplexity int, input model.CreateAlbumInput) int
 		CreateStorageDefinition            func(childComplexity int, input model.CreateStorageDefinitionInput) int
 		CreateUserWithOrganization         func(childComplexity int, input model.CreateUserWithOrganizationInput) int
+		DeleteAlbum                        func(childComplexity int, input model.DeleteAlbumInput) int
 		DeleteImage                        func(childComplexity int, input model.DeleteImageInput) int
 		Logout                             func(childComplexity int) int
+		RemoveImagesFromAlbum              func(childComplexity int, input model.RemoveImagesFromAlbumInput) int
 		ResetPassword                      func(childComplexity int, input model.ResetPasswordInput) int
 		RevokeAPIKey                       func(childComplexity int, input model.RevokeAPIKeyInput) int
 		SendResetPasswordEmail             func(childComplexity int, input model.SendResetPasswordEmailInput) int
+		UpdateAlbum                        func(childComplexity int, input model.UpdateAlbumInput) int
+		UpdateAlbumImageCaption            func(childComplexity int, input model.UpdateAlbumImageCaptionInput) int
 		UpdateStorageDefinition            func(childComplexity int, input model.UpdateStorageDefinitionInput) int
 	}
 
@@ -204,6 +259,11 @@ type ComplexityRoot struct {
 		Viewer      func(childComplexity int) int
 	}
 
+	RemoveImagesFromAlbumResult struct {
+		Album   func(childComplexity int) int
+		Removed func(childComplexity int) int
+	}
+
 	ResetPasswordResult struct {
 		Success func(childComplexity int) int
 	}
@@ -263,6 +323,8 @@ type ComplexityRoot struct {
 
 	Viewer struct {
 		APIKeys              func(childComplexity int) int
+		Album                func(childComplexity int, id string) int
+		Albums               func(childComplexity int, filters *model.AlbumFilterInput, after *string, first int) int
 		AllUsers             func(childComplexity int, limit *int, offset *int, search *string) int
 		GetStorageDefinition func(childComplexity int, id string) int
 		HasPermission        func(childComplexity int, permission model.PermissionNameEnum) int
@@ -288,6 +350,12 @@ type ComplexityRoot struct {
 	}
 }
 
+type AlbumResolver interface {
+	CreatedBy(ctx context.Context, obj *model.Album) (*model.OrganizationUser, error)
+	ImageCount(ctx context.Context, obj *model.Album) (int, error)
+	Images(ctx context.Context, obj *model.Album, afterNumber int, limit int) (*model.AlbumImagesPage, error)
+	ViewerCanEdit(ctx context.Context, obj *model.Album) (bool, error)
+}
 type ImageResolver interface {
 	URL(ctx context.Context, obj *model.Image) (string, error)
 
@@ -300,8 +368,15 @@ type ImageResolver interface {
 	StoredImages(ctx context.Context, obj *model.Image) ([]*model.StoredImage, error)
 
 	CreatedBy(ctx context.Context, obj *model.Image) (*model.OrganizationUser, error)
+	Albums(ctx context.Context, obj *model.Image) ([]*model.ImageAlbumMembership, error)
 }
 type MutationResolver interface {
+	CreateAlbum(ctx context.Context, input model.CreateAlbumInput) (*model.Album, error)
+	UpdateAlbum(ctx context.Context, input model.UpdateAlbumInput) (*model.Album, error)
+	DeleteAlbum(ctx context.Context, input model.DeleteAlbumInput) (*model.DeleteAlbumResult, error)
+	AddImagesToAlbum(ctx context.Context, input model.AddImagesToAlbumInput) (*model.AddImagesToAlbumResult, error)
+	RemoveImagesFromAlbum(ctx context.Context, input model.RemoveImagesFromAlbumInput) (*model.RemoveImagesFromAlbumResult, error)
+	UpdateAlbumImageCaption(ctx context.Context, input model.UpdateAlbumImageCaptionInput) (*model.AlbumImage, error)
 	CreateAPIKey(ctx context.Context, input model.CreateAPIKeyInput) (*model.CreateAPIKeyResult, error)
 	RevokeAPIKey(ctx context.Context, input model.RevokeAPIKeyInput) (*model.RevokeAPIKeyResult, error)
 	Authenticate(ctx context.Context, email string, password string, organizationID *string) (*model.ViewerResult, error)
@@ -340,6 +415,8 @@ type ViewerResolver interface {
 	OrganizationUser(ctx context.Context, obj *model.Viewer) (*model.OrganizationUser, error)
 	OrganizationUserByID(ctx context.Context, obj *model.Viewer, id string) (*model.OrganizationUser, error)
 	UploadLimitBytes(ctx context.Context, obj *model.Viewer) (int, error)
+	Albums(ctx context.Context, obj *model.Viewer, filters *model.AlbumFilterInput, after *string, first int) (*model.AlbumsResult, error)
+	Album(ctx context.Context, obj *model.Viewer, id string) (*model.Album, error)
 	APIKeys(ctx context.Context, obj *model.Viewer) ([]*model.APIKey, error)
 	Image(ctx context.Context, obj *model.Viewer, id string) (*model.Image, error)
 	Images(ctx context.Context, obj *model.Viewer, orderBy *model.ImageOrderByInput, filters *model.ImageFilterInput, after *string, before *string) (*model.ImagesResult, error)
@@ -395,6 +472,142 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.APIKey.Name(childComplexity), true
 
+	case "AddImagesToAlbumResult.added":
+		if e.ComplexityRoot.AddImagesToAlbumResult.Added == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AddImagesToAlbumResult.Added(childComplexity), true
+	case "AddImagesToAlbumResult.album":
+		if e.ComplexityRoot.AddImagesToAlbumResult.Album == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AddImagesToAlbumResult.Album(childComplexity), true
+
+	case "Album.createdAt":
+		if e.ComplexityRoot.Album.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Album.CreatedAt(childComplexity), true
+	case "Album.createdBy":
+		if e.ComplexityRoot.Album.CreatedBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Album.CreatedBy(childComplexity), true
+	case "Album.id":
+		if e.ComplexityRoot.Album.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Album.ID(childComplexity), true
+	case "Album.identifier":
+		if e.ComplexityRoot.Album.Identifier == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Album.Identifier(childComplexity), true
+	case "Album.imageCount":
+		if e.ComplexityRoot.Album.ImageCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Album.ImageCount(childComplexity), true
+	case "Album.images":
+		if e.ComplexityRoot.Album.Images == nil {
+			break
+		}
+
+		args, err := ec.field_Album_images_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Album.Images(childComplexity, args["afterNumber"].(int), args["limit"].(int)), true
+	case "Album.title":
+		if e.ComplexityRoot.Album.Title == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Album.Title(childComplexity), true
+	case "Album.updatedAt":
+		if e.ComplexityRoot.Album.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Album.UpdatedAt(childComplexity), true
+	case "Album.viewerCanEdit":
+		if e.ComplexityRoot.Album.ViewerCanEdit == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Album.ViewerCanEdit(childComplexity), true
+
+	case "AlbumImage.addedAt":
+		if e.ComplexityRoot.AlbumImage.AddedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AlbumImage.AddedAt(childComplexity), true
+	case "AlbumImage.caption":
+		if e.ComplexityRoot.AlbumImage.Caption == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AlbumImage.Caption(childComplexity), true
+	case "AlbumImage.image":
+		if e.ComplexityRoot.AlbumImage.Image == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AlbumImage.Image(childComplexity), true
+	case "AlbumImage.number":
+		if e.ComplexityRoot.AlbumImage.Number == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AlbumImage.Number(childComplexity), true
+
+	case "AlbumImagesPage.hasMore":
+		if e.ComplexityRoot.AlbumImagesPage.HasMore == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AlbumImagesPage.HasMore(childComplexity), true
+	case "AlbumImagesPage.images":
+		if e.ComplexityRoot.AlbumImagesPage.Images == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AlbumImagesPage.Images(childComplexity), true
+
+	case "AlbumsResult.albums":
+		if e.ComplexityRoot.AlbumsResult.Albums == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AlbumsResult.Albums(childComplexity), true
+	case "AlbumsResult.endCursor":
+		if e.ComplexityRoot.AlbumsResult.EndCursor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AlbumsResult.EndCursor(childComplexity), true
+	case "AlbumsResult.hasNextPage":
+		if e.ComplexityRoot.AlbumsResult.HasNextPage == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AlbumsResult.HasNextPage(childComplexity), true
+	case "AlbumsResult.totalCount":
+		if e.ComplexityRoot.AlbumsResult.TotalCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AlbumsResult.TotalCount(childComplexity), true
+
 	case "ApplyBlurResult.image":
 		if e.ComplexityRoot.ApplyBlurResult.Image == nil {
 			break
@@ -421,6 +634,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.CreateAPIKeyResult.Secret(childComplexity), true
+
+	case "DeleteAlbumResult.id":
+		if e.ComplexityRoot.DeleteAlbumResult.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeleteAlbumResult.ID(childComplexity), true
 
 	case "DeleteImageResult.id":
 		if e.ComplexityRoot.DeleteImageResult.ID == nil {
@@ -455,6 +675,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.IPFSMFSStorageConfig.Pin(childComplexity), true
 
+	case "Image.albums":
+		if e.ComplexityRoot.Image.Albums == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Image.Albums(childComplexity), true
 	case "Image.changes":
 		if e.ComplexityRoot.Image.Changes == nil {
 			break
@@ -552,6 +778,31 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Image.URL(childComplexity), true
 
+	case "ImageAlbumMembership.addedAt":
+		if e.ComplexityRoot.ImageAlbumMembership.AddedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ImageAlbumMembership.AddedAt(childComplexity), true
+	case "ImageAlbumMembership.album":
+		if e.ComplexityRoot.ImageAlbumMembership.Album == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ImageAlbumMembership.Album(childComplexity), true
+	case "ImageAlbumMembership.caption":
+		if e.ComplexityRoot.ImageAlbumMembership.Caption == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ImageAlbumMembership.Caption(childComplexity), true
+	case "ImageAlbumMembership.number":
+		if e.ComplexityRoot.ImageAlbumMembership.Number == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ImageAlbumMembership.Number(childComplexity), true
+
 	case "ImageEdge.cursor":
 		if e.ComplexityRoot.ImageEdge.Cursor == nil {
 			break
@@ -615,6 +866,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ImagesResult.PageInfo(childComplexity), true
 
+	case "Mutation.addImagesToAlbum":
+		if e.ComplexityRoot.Mutation.AddImagesToAlbum == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_addImagesToAlbum_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.AddImagesToAlbum(childComplexity, args["input"].(model.AddImagesToAlbumInput)), true
 	case "Mutation.applyBlur":
 		if e.ComplexityRoot.Mutation.ApplyBlur == nil {
 			break
@@ -670,6 +932,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateAPIKey(childComplexity, args["input"].(model.CreateAPIKeyInput)), true
+	case "Mutation.createAlbum":
+		if e.ComplexityRoot.Mutation.CreateAlbum == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createAlbum_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreateAlbum(childComplexity, args["input"].(model.CreateAlbumInput)), true
 	case "Mutation.createStorageDefinition":
 		if e.ComplexityRoot.Mutation.CreateStorageDefinition == nil {
 			break
@@ -692,6 +965,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateUserWithOrganization(childComplexity, args["input"].(model.CreateUserWithOrganizationInput)), true
+	case "Mutation.deleteAlbum":
+		if e.ComplexityRoot.Mutation.DeleteAlbum == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_deleteAlbum_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DeleteAlbum(childComplexity, args["input"].(model.DeleteAlbumInput)), true
 	case "Mutation.deleteImage":
 		if e.ComplexityRoot.Mutation.DeleteImage == nil {
 			break
@@ -709,6 +993,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.Logout(childComplexity), true
+	case "Mutation.removeImagesFromAlbum":
+		if e.ComplexityRoot.Mutation.RemoveImagesFromAlbum == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_removeImagesFromAlbum_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.RemoveImagesFromAlbum(childComplexity, args["input"].(model.RemoveImagesFromAlbumInput)), true
 	case "Mutation.resetPassword":
 		if e.ComplexityRoot.Mutation.ResetPassword == nil {
 			break
@@ -742,6 +1037,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SendResetPasswordEmail(childComplexity, args["input"].(model.SendResetPasswordEmailInput)), true
+	case "Mutation.updateAlbum":
+		if e.ComplexityRoot.Mutation.UpdateAlbum == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateAlbum_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateAlbum(childComplexity, args["input"].(model.UpdateAlbumInput)), true
+	case "Mutation.updateAlbumImageCaption":
+		if e.ComplexityRoot.Mutation.UpdateAlbumImageCaption == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateAlbumImageCaption_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateAlbumImageCaption(childComplexity, args["input"].(model.UpdateAlbumImageCaptionInput)), true
 	case "Mutation.updateStorageDefinition":
 		if e.ComplexityRoot.Mutation.UpdateStorageDefinition == nil {
 			break
@@ -1007,6 +1324,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Query.Viewer(childComplexity), true
 
+	case "RemoveImagesFromAlbumResult.album":
+		if e.ComplexityRoot.RemoveImagesFromAlbumResult.Album == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RemoveImagesFromAlbumResult.Album(childComplexity), true
+	case "RemoveImagesFromAlbumResult.removed":
+		if e.ComplexityRoot.RemoveImagesFromAlbumResult.Removed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RemoveImagesFromAlbumResult.Removed(childComplexity), true
+
 	case "ResetPasswordResult.success":
 		if e.ComplexityRoot.ResetPasswordResult.Success == nil {
 			break
@@ -1185,6 +1515,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Viewer.APIKeys(childComplexity), true
+	case "Viewer.album":
+		if e.ComplexityRoot.Viewer.Album == nil {
+			break
+		}
+
+		args, err := ec.field_Viewer_album_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Viewer.Album(childComplexity, args["id"].(string)), true
+	case "Viewer.albums":
+		if e.ComplexityRoot.Viewer.Albums == nil {
+			break
+		}
+
+		args, err := ec.field_Viewer_albums_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Viewer.Albums(childComplexity, args["filters"].(*model.AlbumFilterInput), args["after"].(*string), args["first"].(int)), true
 	case "Viewer.allUsers":
 		if e.ComplexityRoot.Viewer.AllUsers == nil {
 			break
@@ -1327,17 +1679,25 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 	opCtx := graphql.GetOperationContext(ctx)
 	ec := newExecutionContext(opCtx, e, make(chan graphql.DeferredResult))
 	inputUnmarshalMap := graphql.BuildUnmarshalerMap(
+		ec.unmarshalInputAddImagesToAlbumInput,
+		ec.unmarshalInputAlbumFilterInput,
+		ec.unmarshalInputAlbumImageEntryInput,
 		ec.unmarshalInputApplyBlurInput,
 		ec.unmarshalInputApplyWatermarkInput,
 		ec.unmarshalInputBlurRegionInput,
 		ec.unmarshalInputCreateAPIKeyInput,
+		ec.unmarshalInputCreateAlbumInput,
 		ec.unmarshalInputCreateUserWithOrganizationInput,
+		ec.unmarshalInputDeleteAlbumInput,
 		ec.unmarshalInputDeleteImageInput,
 		ec.unmarshalInputImageFilterInput,
 		ec.unmarshalInputImageOrderByInput,
+		ec.unmarshalInputRemoveImagesFromAlbumInput,
 		ec.unmarshalInputResetPasswordInput,
 		ec.unmarshalInputRevokeAPIKeyInput,
 		ec.unmarshalInputSendResetPasswordEmailInput,
+		ec.unmarshalInputUpdateAlbumImageCaptionInput,
+		ec.unmarshalInputUpdateAlbumInput,
 		ec.unmarshalInputWatermarkPositionInput,
 		ec.unmarshalInputcheckStorageDefinitionConnectivityInput,
 		ec.unmarshalInputcreateStorageDefinitionInput,
@@ -1465,6 +1825,78 @@ func (ec *executionContext) childFields_APIKey(ctx context.Context, field graphq
 	return nil, fmt.Errorf("no field named %q was found under type APIKey", field.Name)
 }
 
+func (ec *executionContext) childFields_AddImagesToAlbumResult(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "album":
+		return ec.fieldContext_AddImagesToAlbumResult_album(ctx, field)
+	case "added":
+		return ec.fieldContext_AddImagesToAlbumResult_added(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AddImagesToAlbumResult", field.Name)
+}
+
+func (ec *executionContext) childFields_Album(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_Album_id(ctx, field)
+	case "identifier":
+		return ec.fieldContext_Album_identifier(ctx, field)
+	case "title":
+		return ec.fieldContext_Album_title(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_Album_createdAt(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_Album_updatedAt(ctx, field)
+	case "createdBy":
+		return ec.fieldContext_Album_createdBy(ctx, field)
+	case "imageCount":
+		return ec.fieldContext_Album_imageCount(ctx, field)
+	case "images":
+		return ec.fieldContext_Album_images(ctx, field)
+	case "viewerCanEdit":
+		return ec.fieldContext_Album_viewerCanEdit(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type Album", field.Name)
+}
+
+func (ec *executionContext) childFields_AlbumImage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "image":
+		return ec.fieldContext_AlbumImage_image(ctx, field)
+	case "caption":
+		return ec.fieldContext_AlbumImage_caption(ctx, field)
+	case "addedAt":
+		return ec.fieldContext_AlbumImage_addedAt(ctx, field)
+	case "number":
+		return ec.fieldContext_AlbumImage_number(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AlbumImage", field.Name)
+}
+
+func (ec *executionContext) childFields_AlbumImagesPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "images":
+		return ec.fieldContext_AlbumImagesPage_images(ctx, field)
+	case "hasMore":
+		return ec.fieldContext_AlbumImagesPage_hasMore(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AlbumImagesPage", field.Name)
+}
+
+func (ec *executionContext) childFields_AlbumsResult(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "albums":
+		return ec.fieldContext_AlbumsResult_albums(ctx, field)
+	case "totalCount":
+		return ec.fieldContext_AlbumsResult_totalCount(ctx, field)
+	case "hasNextPage":
+		return ec.fieldContext_AlbumsResult_hasNextPage(ctx, field)
+	case "endCursor":
+		return ec.fieldContext_AlbumsResult_endCursor(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AlbumsResult", field.Name)
+}
+
 func (ec *executionContext) childFields_ApplyBlurResult(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "image":
@@ -1489,6 +1921,14 @@ func (ec *executionContext) childFields_CreateAPIKeyResult(ctx context.Context, 
 		return ec.fieldContext_CreateAPIKeyResult_secret(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type CreateAPIKeyResult", field.Name)
+}
+
+func (ec *executionContext) childFields_DeleteAlbumResult(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_DeleteAlbumResult_id(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DeleteAlbumResult", field.Name)
 }
 
 func (ec *executionContext) childFields_DeleteImageResult(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -1533,8 +1973,24 @@ func (ec *executionContext) childFields_Image(ctx context.Context, field graphql
 		return ec.fieldContext_Image_MIMEType(ctx, field)
 	case "createdBy":
 		return ec.fieldContext_Image_createdBy(ctx, field)
+	case "albums":
+		return ec.fieldContext_Image_albums(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Image", field.Name)
+}
+
+func (ec *executionContext) childFields_ImageAlbumMembership(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "album":
+		return ec.fieldContext_ImageAlbumMembership_album(ctx, field)
+	case "caption":
+		return ec.fieldContext_ImageAlbumMembership_caption(ctx, field)
+	case "addedAt":
+		return ec.fieldContext_ImageAlbumMembership_addedAt(ctx, field)
+	case "number":
+		return ec.fieldContext_ImageAlbumMembership_number(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ImageAlbumMembership", field.Name)
 }
 
 func (ec *executionContext) childFields_ImageEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -1691,6 +2147,16 @@ func (ec *executionContext) childFields_PublicImage(ctx context.Context, field g
 	return nil, fmt.Errorf("no field named %q was found under type PublicImage", field.Name)
 }
 
+func (ec *executionContext) childFields_RemoveImagesFromAlbumResult(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "album":
+		return ec.fieldContext_RemoveImagesFromAlbumResult_album(ctx, field)
+	case "removed":
+		return ec.fieldContext_RemoveImagesFromAlbumResult_removed(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RemoveImagesFromAlbumResult", field.Name)
+}
+
 func (ec *executionContext) childFields_ResetPasswordResult(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "success":
@@ -1801,6 +2267,10 @@ func (ec *executionContext) childFields_Viewer(ctx context.Context, field graphq
 		return ec.fieldContext_Viewer_organizationUserById(ctx, field)
 	case "uploadLimitBytes":
 		return ec.fieldContext_Viewer_uploadLimitBytes(ctx, field)
+	case "albums":
+		return ec.fieldContext_Viewer_albums(ctx, field)
+	case "album":
+		return ec.fieldContext_Viewer_album(ctx, field)
 	case "apiKeys":
 		return ec.fieldContext_Viewer_apiKeys(ctx, field)
 	case "image":
@@ -1959,6 +2429,42 @@ func (ec *executionContext) dir_captchaProtected_args(ctx context.Context, rawAr
 	return args, nil
 }
 
+func (ec *executionContext) field_Album_images_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "afterNumber",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["afterNumber"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["limit"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_addImagesToAlbum_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (model.AddImagesToAlbumInput, error) {
+			return ec.unmarshalNAddImagesToAlbumInput2githubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAddImagesToAlbumInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_applyBlur_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -2045,6 +2551,20 @@ func (ec *executionContext) field_Mutation_createAPIKey_args(ctx context.Context
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_createAlbum_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (model.CreateAlbumInput, error) {
+			return ec.unmarshalNCreateAlbumInput2githubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐCreateAlbumInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_createStorageDefinition_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -2073,12 +2593,40 @@ func (ec *executionContext) field_Mutation_createUserWithOrganization_args(ctx c
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_deleteAlbum_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (model.DeleteAlbumInput, error) {
+			return ec.unmarshalNDeleteAlbumInput2githubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐDeleteAlbumInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_deleteImage_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
 		func(ctx context.Context, v any) (model.DeleteImageInput, error) {
 			return ec.unmarshalNDeleteImageInput2githubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐDeleteImageInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_removeImagesFromAlbum_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (model.RemoveImagesFromAlbumInput, error) {
+			return ec.unmarshalNRemoveImagesFromAlbumInput2githubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐRemoveImagesFromAlbumInput(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -2121,6 +2669,34 @@ func (ec *executionContext) field_Mutation_sendResetPasswordEmail_args(ctx conte
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
 		func(ctx context.Context, v any) (model.SendResetPasswordEmailInput, error) {
 			return ec.unmarshalNSendResetPasswordEmailInput2githubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐSendResetPasswordEmailInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_updateAlbumImageCaption_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (model.UpdateAlbumImageCaptionInput, error) {
+			return ec.unmarshalNUpdateAlbumImageCaptionInput2githubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐUpdateAlbumImageCaptionInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_updateAlbum_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (model.UpdateAlbumInput, error) {
+			return ec.unmarshalNUpdateAlbumInput2githubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐUpdateAlbumInput(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -2196,6 +2772,50 @@ func (ec *executionContext) field_Query_publicImage_args(ctx context.Context, ra
 		return nil, err
 	}
 	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Viewer_album_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Viewer_albums_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "filters",
+		func(ctx context.Context, v any) (*model.AlbumFilterInput, error) {
+			return ec.unmarshalOAlbumFilterInput2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbumFilterInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["filters"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "after",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["after"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "first",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["first"] = arg2
 	return args, nil
 }
 
@@ -2532,6 +3152,555 @@ func (ec *executionContext) fieldContext_APIKey_lastUsedAt(_ context.Context, fi
 	return graphql.NewScalarFieldContext("APIKey", field, false, false, errors.New("field of type Time does not have child fields"))
 }
 
+func (ec *executionContext) _AddImagesToAlbumResult_album(ctx context.Context, field graphql.CollectedField, obj *model.AddImagesToAlbumResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AddImagesToAlbumResult_album(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Album, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.Album) graphql.Marshaler {
+			return ec.marshalNAlbum2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbum(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AddImagesToAlbumResult_album(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AddImagesToAlbumResult",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Album(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AddImagesToAlbumResult_added(ctx context.Context, field graphql.CollectedField, obj *model.AddImagesToAlbumResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AddImagesToAlbumResult_added(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Added, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AddImagesToAlbumResult_added(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AddImagesToAlbumResult", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _Album_id(ctx context.Context, field graphql.CollectedField, obj *model.Album) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Album_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Album_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Album", field, false, false, errors.New("field of type ID does not have child fields"))
+}
+
+func (ec *executionContext) _Album_identifier(ctx context.Context, field graphql.CollectedField, obj *model.Album) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Album_identifier(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Identifier, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Album_identifier(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Album", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _Album_title(ctx context.Context, field graphql.CollectedField, obj *model.Album) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Album_title(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Title, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Album_title(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Album", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _Album_createdAt(ctx context.Context, field graphql.CollectedField, obj *model.Album) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Album_createdAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Album_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Album", field, false, false, errors.New("field of type Time does not have child fields"))
+}
+
+func (ec *executionContext) _Album_updatedAt(ctx context.Context, field graphql.CollectedField, obj *model.Album) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Album_updatedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UpdatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Album_updatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Album", field, false, false, errors.New("field of type Time does not have child fields"))
+}
+
+func (ec *executionContext) _Album_createdBy(ctx context.Context, field graphql.CollectedField, obj *model.Album) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Album_createdBy(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Album().CreatedBy(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.OrganizationUser) graphql.Marshaler {
+			return ec.marshalOOrganizationUser2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐOrganizationUser(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Album_createdBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Album",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_OrganizationUser(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Album_imageCount(ctx context.Context, field graphql.CollectedField, obj *model.Album) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Album_imageCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Album().ImageCount(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Album_imageCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Album", field, true, true, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _Album_images(ctx context.Context, field graphql.CollectedField, obj *model.Album) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Album_images(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Album().Images(ctx, obj, fc.Args["afterNumber"].(int), fc.Args["limit"].(int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.AlbumImagesPage) graphql.Marshaler {
+			return ec.marshalNAlbumImagesPage2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbumImagesPage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Album_images(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Album",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AlbumImagesPage(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Album_images_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Album_viewerCanEdit(ctx context.Context, field graphql.CollectedField, obj *model.Album) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Album_viewerCanEdit(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Album().ViewerCanEdit(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Album_viewerCanEdit(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Album", field, true, true, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _AlbumImage_image(ctx context.Context, field graphql.CollectedField, obj *model.AlbumImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AlbumImage_image(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Image, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.Image) graphql.Marshaler {
+			return ec.marshalNImage2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐImage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AlbumImage_image(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AlbumImage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Image(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AlbumImage_caption(ctx context.Context, field graphql.CollectedField, obj *model.AlbumImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AlbumImage_caption(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Caption, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AlbumImage_caption(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AlbumImage", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _AlbumImage_addedAt(ctx context.Context, field graphql.CollectedField, obj *model.AlbumImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AlbumImage_addedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AddedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AlbumImage_addedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AlbumImage", field, false, false, errors.New("field of type Time does not have child fields"))
+}
+
+func (ec *executionContext) _AlbumImage_number(ctx context.Context, field graphql.CollectedField, obj *model.AlbumImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AlbumImage_number(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Number, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AlbumImage_number(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AlbumImage", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _AlbumImagesPage_images(ctx context.Context, field graphql.CollectedField, obj *model.AlbumImagesPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AlbumImagesPage_images(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Images, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.AlbumImage) graphql.Marshaler {
+			return ec.marshalNAlbumImage2ᚕᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbumImageᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AlbumImagesPage_images(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AlbumImagesPage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AlbumImage(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AlbumImagesPage_hasMore(ctx context.Context, field graphql.CollectedField, obj *model.AlbumImagesPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AlbumImagesPage_hasMore(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.HasMore, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AlbumImagesPage_hasMore(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AlbumImagesPage", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _AlbumsResult_albums(ctx context.Context, field graphql.CollectedField, obj *model.AlbumsResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AlbumsResult_albums(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Albums, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.Album) graphql.Marshaler {
+			return ec.marshalNAlbum2ᚕᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbumᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AlbumsResult_albums(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AlbumsResult",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Album(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AlbumsResult_totalCount(ctx context.Context, field graphql.CollectedField, obj *model.AlbumsResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AlbumsResult_totalCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TotalCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AlbumsResult_totalCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AlbumsResult", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _AlbumsResult_hasNextPage(ctx context.Context, field graphql.CollectedField, obj *model.AlbumsResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AlbumsResult_hasNextPage(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.HasNextPage, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AlbumsResult_hasNextPage(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AlbumsResult", field, false, false, errors.New("field of type Boolean does not have child fields"))
+}
+
+func (ec *executionContext) _AlbumsResult_endCursor(ctx context.Context, field graphql.CollectedField, obj *model.AlbumsResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AlbumsResult_endCursor(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EndCursor, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AlbumsResult_endCursor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AlbumsResult", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
 func (ec *executionContext) _ApplyBlurResult_image(ctx context.Context, field graphql.CollectedField, obj *model.ApplyBlurResult) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -2649,6 +3818,29 @@ func (ec *executionContext) _CreateAPIKeyResult_secret(ctx context.Context, fiel
 }
 func (ec *executionContext) fieldContext_CreateAPIKeyResult_secret(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("CreateAPIKeyResult", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _DeleteAlbumResult_id(ctx context.Context, field graphql.CollectedField, obj *model.DeleteAlbumResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeleteAlbumResult_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeleteAlbumResult_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeleteAlbumResult", field, false, false, errors.New("field of type ID does not have child fields"))
 }
 
 func (ec *executionContext) _DeleteImageResult_id(ctx context.Context, field graphql.CollectedField, obj *model.DeleteImageResult) (ret graphql.Marshaler) {
@@ -3188,6 +4380,139 @@ func (ec *executionContext) fieldContext_Image_createdBy(_ context.Context, fiel
 	return fc, nil
 }
 
+func (ec *executionContext) _Image_albums(ctx context.Context, field graphql.CollectedField, obj *model.Image) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Image_albums(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Image().Albums(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.ImageAlbumMembership) graphql.Marshaler {
+			return ec.marshalNImageAlbumMembership2ᚕᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐImageAlbumMembershipᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Image_albums(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Image",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ImageAlbumMembership(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ImageAlbumMembership_album(ctx context.Context, field graphql.CollectedField, obj *model.ImageAlbumMembership) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ImageAlbumMembership_album(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Album, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.Album) graphql.Marshaler {
+			return ec.marshalNAlbum2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbum(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ImageAlbumMembership_album(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ImageAlbumMembership",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Album(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ImageAlbumMembership_caption(ctx context.Context, field graphql.CollectedField, obj *model.ImageAlbumMembership) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ImageAlbumMembership_caption(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Caption, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ImageAlbumMembership_caption(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ImageAlbumMembership", field, false, false, errors.New("field of type String does not have child fields"))
+}
+
+func (ec *executionContext) _ImageAlbumMembership_addedAt(ctx context.Context, field graphql.CollectedField, obj *model.ImageAlbumMembership) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ImageAlbumMembership_addedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AddedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ImageAlbumMembership_addedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ImageAlbumMembership", field, false, false, errors.New("field of type Time does not have child fields"))
+}
+
+func (ec *executionContext) _ImageAlbumMembership_number(ctx context.Context, field graphql.CollectedField, obj *model.ImageAlbumMembership) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ImageAlbumMembership_number(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Number, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ImageAlbumMembership_number(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ImageAlbumMembership", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
 func (ec *executionContext) _ImageEdge_node(ctx context.Context, field graphql.CollectedField, obj *model.ImageEdge) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -3441,6 +4766,348 @@ func (ec *executionContext) fieldContext_ImagesResult_pageInfo(_ context.Context
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_ImagePageInfo(ctx, field)
 		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_createAlbum(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_createAlbum(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().CreateAlbum(ctx, fc.Args["input"].(model.CreateAlbumInput))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.IsAuthenticated == nil {
+					var zeroVal *model.Album
+					return zeroVal, errors.New("directive isAuthenticated is not implemented")
+				}
+				return ec.Directives.IsAuthenticated(ctx, nil, directive0)
+			}
+
+			next = directive1
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v *model.Album) graphql.Marshaler {
+			return ec.marshalNAlbum2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbum(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_createAlbum(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Album(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_createAlbum_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_updateAlbum(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_updateAlbum(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UpdateAlbum(ctx, fc.Args["input"].(model.UpdateAlbumInput))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.IsAuthenticated == nil {
+					var zeroVal *model.Album
+					return zeroVal, errors.New("directive isAuthenticated is not implemented")
+				}
+				return ec.Directives.IsAuthenticated(ctx, nil, directive0)
+			}
+
+			next = directive1
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v *model.Album) graphql.Marshaler {
+			return ec.marshalNAlbum2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbum(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_updateAlbum(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Album(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_updateAlbum_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_deleteAlbum(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_deleteAlbum(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().DeleteAlbum(ctx, fc.Args["input"].(model.DeleteAlbumInput))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.IsAuthenticated == nil {
+					var zeroVal *model.DeleteAlbumResult
+					return zeroVal, errors.New("directive isAuthenticated is not implemented")
+				}
+				return ec.Directives.IsAuthenticated(ctx, nil, directive0)
+			}
+
+			next = directive1
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v *model.DeleteAlbumResult) graphql.Marshaler {
+			return ec.marshalNDeleteAlbumResult2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐDeleteAlbumResult(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_deleteAlbum(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DeleteAlbumResult(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_deleteAlbum_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_addImagesToAlbum(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_addImagesToAlbum(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().AddImagesToAlbum(ctx, fc.Args["input"].(model.AddImagesToAlbumInput))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.IsAuthenticated == nil {
+					var zeroVal *model.AddImagesToAlbumResult
+					return zeroVal, errors.New("directive isAuthenticated is not implemented")
+				}
+				return ec.Directives.IsAuthenticated(ctx, nil, directive0)
+			}
+
+			next = directive1
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v *model.AddImagesToAlbumResult) graphql.Marshaler {
+			return ec.marshalNAddImagesToAlbumResult2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAddImagesToAlbumResult(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_addImagesToAlbum(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AddImagesToAlbumResult(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_addImagesToAlbum_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_removeImagesFromAlbum(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_removeImagesFromAlbum(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().RemoveImagesFromAlbum(ctx, fc.Args["input"].(model.RemoveImagesFromAlbumInput))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.IsAuthenticated == nil {
+					var zeroVal *model.RemoveImagesFromAlbumResult
+					return zeroVal, errors.New("directive isAuthenticated is not implemented")
+				}
+				return ec.Directives.IsAuthenticated(ctx, nil, directive0)
+			}
+
+			next = directive1
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v *model.RemoveImagesFromAlbumResult) graphql.Marshaler {
+			return ec.marshalNRemoveImagesFromAlbumResult2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐRemoveImagesFromAlbumResult(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_removeImagesFromAlbum(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_RemoveImagesFromAlbumResult(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_removeImagesFromAlbum_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_updateAlbumImageCaption(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_updateAlbumImageCaption(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UpdateAlbumImageCaption(ctx, fc.Args["input"].(model.UpdateAlbumImageCaptionInput))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.IsAuthenticated == nil {
+					var zeroVal *model.AlbumImage
+					return zeroVal, errors.New("directive isAuthenticated is not implemented")
+				}
+				return ec.Directives.IsAuthenticated(ctx, nil, directive0)
+			}
+
+			next = directive1
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v *model.AlbumImage) graphql.Marshaler {
+			return ec.marshalNAlbumImage2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbumImage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_updateAlbumImageCaption(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AlbumImage(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_updateAlbumImageCaption_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
 	}
 	return fc, nil
 }
@@ -5239,6 +6906,61 @@ func (ec *executionContext) fieldContext_Query___schema(_ context.Context, field
 	return fc, nil
 }
 
+func (ec *executionContext) _RemoveImagesFromAlbumResult_album(ctx context.Context, field graphql.CollectedField, obj *model.RemoveImagesFromAlbumResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RemoveImagesFromAlbumResult_album(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Album, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.Album) graphql.Marshaler {
+			return ec.marshalNAlbum2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbum(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RemoveImagesFromAlbumResult_album(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RemoveImagesFromAlbumResult",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Album(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RemoveImagesFromAlbumResult_removed(ctx context.Context, field graphql.CollectedField, obj *model.RemoveImagesFromAlbumResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RemoveImagesFromAlbumResult_removed(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Removed, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RemoveImagesFromAlbumResult_removed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RemoveImagesFromAlbumResult", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
 func (ec *executionContext) _ResetPasswordResult_success(ctx context.Context, field graphql.CollectedField, obj *model.ResetPasswordResult) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -6011,6 +7733,120 @@ func (ec *executionContext) _Viewer_uploadLimitBytes(ctx context.Context, field 
 }
 func (ec *executionContext) fieldContext_Viewer_uploadLimitBytes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Viewer", field, true, true, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _Viewer_albums(ctx context.Context, field graphql.CollectedField, obj *model.Viewer) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Viewer_albums(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Viewer().Albums(ctx, obj, fc.Args["filters"].(*model.AlbumFilterInput), fc.Args["after"].(*string), fc.Args["first"].(int))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.IsAuthenticated == nil {
+					var zeroVal *model.AlbumsResult
+					return zeroVal, errors.New("directive isAuthenticated is not implemented")
+				}
+				return ec.Directives.IsAuthenticated(ctx, obj, directive0)
+			}
+
+			next = directive1
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v *model.AlbumsResult) graphql.Marshaler {
+			return ec.marshalNAlbumsResult2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbumsResult(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Viewer_albums(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Viewer",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AlbumsResult(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Viewer_albums_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Viewer_album(ctx context.Context, field graphql.CollectedField, obj *model.Viewer) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Viewer_album(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Viewer().Album(ctx, obj, fc.Args["id"].(string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.IsAuthenticated == nil {
+					var zeroVal *model.Album
+					return zeroVal, errors.New("directive isAuthenticated is not implemented")
+				}
+				return ec.Directives.IsAuthenticated(ctx, obj, directive0)
+			}
+
+			next = directive1
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v *model.Album) graphql.Marshaler {
+			return ec.marshalOAlbum2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbum(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Viewer_album(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Viewer",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Album(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Viewer_album_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _Viewer_apiKeys(ctx context.Context, field graphql.CollectedField, obj *model.Viewer) (ret graphql.Marshaler) {
@@ -7602,6 +9438,110 @@ func (ec *executionContext) fieldContext___Type_isOneOf(_ context.Context, field
 
 // region    **************************** input.gotpl *****************************
 
+func (ec *executionContext) unmarshalInputAddImagesToAlbumInput(ctx context.Context, obj any) (model.AddImagesToAlbumInput, error) {
+	var it model.AddImagesToAlbumInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"albumId", "images"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "albumId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("albumId"))
+			data, err := ec.unmarshalNID2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AlbumID = data
+		case "images":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("images"))
+			data, err := ec.unmarshalNAlbumImageEntryInput2ᚕᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbumImageEntryInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Images = data
+		}
+	}
+	return it, nil
+}
+
+func (ec *executionContext) unmarshalInputAlbumFilterInput(ctx context.Context, obj any) (model.AlbumFilterInput, error) {
+	var it model.AlbumFilterInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"createdBy"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "createdBy":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("createdBy"))
+			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CreatedBy = data
+		}
+	}
+	return it, nil
+}
+
+func (ec *executionContext) unmarshalInputAlbumImageEntryInput(ctx context.Context, obj any) (model.AlbumImageEntryInput, error) {
+	var it model.AlbumImageEntryInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"imageId", "caption"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "imageId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("imageId"))
+			data, err := ec.unmarshalNID2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ImageID = data
+		case "caption":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("caption"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Caption = data
+		}
+	}
+	return it, nil
+}
+
 func (ec *executionContext) unmarshalInputApplyBlurInput(ctx context.Context, obj any) (model.ApplyBlurInput, error) {
 	var it model.ApplyBlurInput
 	if obj == nil {
@@ -7792,6 +9732,36 @@ func (ec *executionContext) unmarshalInputCreateAPIKeyInput(ctx context.Context,
 	return it, nil
 }
 
+func (ec *executionContext) unmarshalInputCreateAlbumInput(ctx context.Context, obj any) (model.CreateAlbumInput, error) {
+	var it model.CreateAlbumInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"title"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "title":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("title"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Title = data
+		}
+	}
+	return it, nil
+}
+
 func (ec *executionContext) unmarshalInputCreateUserWithOrganizationInput(ctx context.Context, obj any) (model.CreateUserWithOrganizationInput, error) {
 	var it model.CreateUserWithOrganizationInput
 	if obj == nil {
@@ -7831,6 +9801,36 @@ func (ec *executionContext) unmarshalInputCreateUserWithOrganizationInput(ctx co
 				return it, err
 			}
 			it.OrganizationName = data
+		}
+	}
+	return it, nil
+}
+
+func (ec *executionContext) unmarshalInputDeleteAlbumInput(ctx context.Context, obj any) (model.DeleteAlbumInput, error) {
+	var it model.DeleteAlbumInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"id"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "id":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("id"))
+			data, err := ec.unmarshalNID2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ID = data
 		}
 	}
 	return it, nil
@@ -7961,6 +9961,43 @@ func (ec *executionContext) unmarshalInputImageOrderByInput(ctx context.Context,
 	return it, nil
 }
 
+func (ec *executionContext) unmarshalInputRemoveImagesFromAlbumInput(ctx context.Context, obj any) (model.RemoveImagesFromAlbumInput, error) {
+	var it model.RemoveImagesFromAlbumInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"albumId", "imageIds"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "albumId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("albumId"))
+			data, err := ec.unmarshalNID2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AlbumID = data
+		case "imageIds":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("imageIds"))
+			data, err := ec.unmarshalNID2ᚕstringᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ImageIds = data
+		}
+	}
+	return it, nil
+}
+
 func (ec *executionContext) unmarshalInputResetPasswordInput(ctx context.Context, obj any) (model.ResetPasswordInput, error) {
 	var it model.ResetPasswordInput
 	if obj == nil {
@@ -8053,6 +10090,87 @@ func (ec *executionContext) unmarshalInputSendResetPasswordEmailInput(ctx contex
 				return it, err
 			}
 			it.Email = data
+		}
+	}
+	return it, nil
+}
+
+func (ec *executionContext) unmarshalInputUpdateAlbumImageCaptionInput(ctx context.Context, obj any) (model.UpdateAlbumImageCaptionInput, error) {
+	var it model.UpdateAlbumImageCaptionInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"albumId", "imageId", "caption"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "albumId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("albumId"))
+			data, err := ec.unmarshalNID2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AlbumID = data
+		case "imageId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("imageId"))
+			data, err := ec.unmarshalNID2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ImageID = data
+		case "caption":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("caption"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Caption = data
+		}
+	}
+	return it, nil
+}
+
+func (ec *executionContext) unmarshalInputUpdateAlbumInput(ctx context.Context, obj any) (model.UpdateAlbumInput, error) {
+	var it model.UpdateAlbumInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"id", "title"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "id":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("id"))
+			data, err := ec.unmarshalNID2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ID = data
+		case "title":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("title"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Title = data
 		}
 	}
 	return it, nil
@@ -8346,6 +10464,396 @@ func (ec *executionContext) _APIKey(ctx context.Context, sel ast.SelectionSet, o
 	return out
 }
 
+var addImagesToAlbumResultImplementors = []string{"AddImagesToAlbumResult"}
+
+func (ec *executionContext) _AddImagesToAlbumResult(ctx context.Context, sel ast.SelectionSet, obj *model.AddImagesToAlbumResult) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, addImagesToAlbumResultImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AddImagesToAlbumResult")
+		case "album":
+			out.Values[i] = ec._AddImagesToAlbumResult_album(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "added":
+			out.Values[i] = ec._AddImagesToAlbumResult_added(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferred), math.MaxInt32)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var albumImplementors = []string{"Album"}
+
+func (ec *executionContext) _Album(ctx context.Context, sel ast.SelectionSet, obj *model.Album) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, albumImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("Album")
+		case "id":
+			out.Values[i] = ec._Album_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "identifier":
+			out.Values[i] = ec._Album_identifier(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "title":
+			out.Values[i] = ec._Album_title(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "createdAt":
+			out.Values[i] = ec._Album_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "updatedAt":
+			out.Values[i] = ec._Album_updatedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "createdBy":
+			field := field
+
+			innerFunc := func(ctx context.Context, _ *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Album_createdBy(ctx, field, obj)
+				return res
+			}
+
+			if field.Deferrable != nil {
+				dfs, ok := deferred[field.Deferrable.Label]
+				di := 0
+				if ok {
+					dfs.AddField(field)
+					di = len(dfs.Values) - 1
+				} else {
+					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
+					deferred[field.Deferrable.Label] = dfs
+				}
+				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, dfs)
+				})
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "imageCount":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Album_imageCount(ctx, field, obj)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.Deferrable != nil {
+				dfs, ok := deferred[field.Deferrable.Label]
+				di := 0
+				if ok {
+					dfs.AddField(field)
+					di = len(dfs.Values) - 1
+				} else {
+					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
+					deferred[field.Deferrable.Label] = dfs
+				}
+				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, dfs)
+				})
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "images":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Album_images(ctx, field, obj)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.Deferrable != nil {
+				dfs, ok := deferred[field.Deferrable.Label]
+				di := 0
+				if ok {
+					dfs.AddField(field)
+					di = len(dfs.Values) - 1
+				} else {
+					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
+					deferred[field.Deferrable.Label] = dfs
+				}
+				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, dfs)
+				})
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "viewerCanEdit":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Album_viewerCanEdit(ctx, field, obj)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.Deferrable != nil {
+				dfs, ok := deferred[field.Deferrable.Label]
+				di := 0
+				if ok {
+					dfs.AddField(field)
+					di = len(dfs.Values) - 1
+				} else {
+					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
+					deferred[field.Deferrable.Label] = dfs
+				}
+				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, dfs)
+				})
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferred), math.MaxInt32)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var albumImageImplementors = []string{"AlbumImage"}
+
+func (ec *executionContext) _AlbumImage(ctx context.Context, sel ast.SelectionSet, obj *model.AlbumImage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, albumImageImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AlbumImage")
+		case "image":
+			out.Values[i] = ec._AlbumImage_image(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "caption":
+			out.Values[i] = ec._AlbumImage_caption(ctx, field, obj)
+		case "addedAt":
+			out.Values[i] = ec._AlbumImage_addedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "number":
+			out.Values[i] = ec._AlbumImage_number(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferred), math.MaxInt32)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var albumImagesPageImplementors = []string{"AlbumImagesPage"}
+
+func (ec *executionContext) _AlbumImagesPage(ctx context.Context, sel ast.SelectionSet, obj *model.AlbumImagesPage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, albumImagesPageImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AlbumImagesPage")
+		case "images":
+			out.Values[i] = ec._AlbumImagesPage_images(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "hasMore":
+			out.Values[i] = ec._AlbumImagesPage_hasMore(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferred), math.MaxInt32)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var albumsResultImplementors = []string{"AlbumsResult"}
+
+func (ec *executionContext) _AlbumsResult(ctx context.Context, sel ast.SelectionSet, obj *model.AlbumsResult) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, albumsResultImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AlbumsResult")
+		case "albums":
+			out.Values[i] = ec._AlbumsResult_albums(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "totalCount":
+			out.Values[i] = ec._AlbumsResult_totalCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "hasNextPage":
+			out.Values[i] = ec._AlbumsResult_hasNextPage(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "endCursor":
+			out.Values[i] = ec._AlbumsResult_endCursor(ctx, field, obj)
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferred), math.MaxInt32)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
 var applyBlurResultImplementors = []string{"ApplyBlurResult"}
 
 func (ec *executionContext) _ApplyBlurResult(ctx context.Context, sel ast.SelectionSet, obj *model.ApplyBlurResult) graphql.Marshaler {
@@ -8436,6 +10944,45 @@ func (ec *executionContext) _CreateAPIKeyResult(ctx context.Context, sel ast.Sel
 			}
 		case "secret":
 			out.Values[i] = ec._CreateAPIKeyResult_secret(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferred), math.MaxInt32)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var deleteAlbumResultImplementors = []string{"DeleteAlbumResult"}
+
+func (ec *executionContext) _DeleteAlbumResult(ctx context.Context, sel ast.SelectionSet, obj *model.DeleteAlbumResult) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, deleteAlbumResultImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DeleteAlbumResult")
+		case "id":
+			out.Values[i] = ec._DeleteAlbumResult_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -8913,6 +11460,93 @@ func (ec *executionContext) _Image(ctx context.Context, sel ast.SelectionSet, ob
 			}
 
 			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "albums":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Image_albums(ctx, field, obj)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.Deferrable != nil {
+				dfs, ok := deferred[field.Deferrable.Label]
+				di := 0
+				if ok {
+					dfs.AddField(field)
+					di = len(dfs.Values) - 1
+				} else {
+					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
+					deferred[field.Deferrable.Label] = dfs
+				}
+				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, dfs)
+				})
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferred), math.MaxInt32)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
+var imageAlbumMembershipImplementors = []string{"ImageAlbumMembership"}
+
+func (ec *executionContext) _ImageAlbumMembership(ctx context.Context, sel ast.SelectionSet, obj *model.ImageAlbumMembership) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, imageAlbumMembershipImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ImageAlbumMembership")
+		case "album":
+			out.Values[i] = ec._ImageAlbumMembership_album(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "caption":
+			out.Values[i] = ec._ImageAlbumMembership_caption(ctx, field, obj)
+		case "addedAt":
+			out.Values[i] = ec._ImageAlbumMembership_addedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "number":
+			out.Values[i] = ec._ImageAlbumMembership_number(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -9095,6 +11729,48 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		switch field.Name {
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("Mutation")
+		case "createAlbum":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_createAlbum(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updateAlbum":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_updateAlbum(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "deleteAlbum":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_deleteAlbum(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "addImagesToAlbum":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_addImagesToAlbum(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "removeImagesFromAlbum":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_removeImagesFromAlbum(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updateAlbumImageCaption":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_updateAlbumImageCaption(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "createAPIKey":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_createAPIKey(ctx, field)
@@ -9878,6 +12554,50 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 	return out
 }
 
+var removeImagesFromAlbumResultImplementors = []string{"RemoveImagesFromAlbumResult"}
+
+func (ec *executionContext) _RemoveImagesFromAlbumResult(ctx context.Context, sel ast.SelectionSet, obj *model.RemoveImagesFromAlbumResult) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, removeImagesFromAlbumResultImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := make(map[string]*graphql.FieldSet)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("RemoveImagesFromAlbumResult")
+		case "album":
+			out.Values[i] = ec._RemoveImagesFromAlbumResult_album(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "removed":
+			out.Values[i] = ec._RemoveImagesFromAlbumResult_removed(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	atomic.AddInt32(&ec.Deferred, int32(min(len(deferred), math.MaxInt32)))
+
+	for label, dfs := range deferred {
+		ec.ProcessDeferredGroup(graphql.DeferredGroup{
+			Label:    label,
+			Path:     graphql.GetPath(ctx),
+			FieldSet: dfs,
+			Context:  ctx,
+		})
+	}
+
+	return out
+}
+
 var resetPasswordResultImplementors = []string{"ResetPasswordResult"}
 
 func (ec *executionContext) _ResetPasswordResult(ctx context.Context, sel ast.SelectionSet, obj *model.ResetPasswordResult) graphql.Marshaler {
@@ -10538,6 +13258,75 @@ func (ec *executionContext) _Viewer(ctx context.Context, sel ast.SelectionSet, o
 				if res == graphql.Null {
 					atomic.AddUint32(&fs.Invalids, 1)
 				}
+				return res
+			}
+
+			if field.Deferrable != nil {
+				dfs, ok := deferred[field.Deferrable.Label]
+				di := 0
+				if ok {
+					dfs.AddField(field)
+					di = len(dfs.Values) - 1
+				} else {
+					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
+					deferred[field.Deferrable.Label] = dfs
+				}
+				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, dfs)
+				})
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "albums":
+			field := field
+
+			innerFunc := func(ctx context.Context, fs *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Viewer_albums(ctx, field, obj)
+				if res == graphql.Null {
+					atomic.AddUint32(&fs.Invalids, 1)
+				}
+				return res
+			}
+
+			if field.Deferrable != nil {
+				dfs, ok := deferred[field.Deferrable.Label]
+				di := 0
+				if ok {
+					dfs.AddField(field)
+					di = len(dfs.Values) - 1
+				} else {
+					dfs = graphql.NewFieldSet([]graphql.CollectedField{field})
+					deferred[field.Deferrable.Label] = dfs
+				}
+				dfs.Concurrently(di, func(ctx context.Context) graphql.Marshaler {
+					return innerFunc(ctx, dfs)
+				})
+
+				// don't run the out.Concurrently() call below
+				out.Values[i] = graphql.Null
+				continue
+			}
+
+			out.Concurrently(i, func(ctx context.Context) graphql.Marshaler { return innerFunc(ctx, out) })
+		case "album":
+			field := field
+
+			innerFunc := func(ctx context.Context, _ *graphql.FieldSet) (res graphql.Marshaler) {
+				defer func() {
+					if r := recover(); r != nil {
+						ec.Error(ctx, ec.Recover(ctx, r))
+					}
+				}()
+				res = ec._Viewer_album(ctx, field, obj)
 				return res
 			}
 
@@ -11320,6 +14109,133 @@ func (ec *executionContext) marshalNAPIKey2ᚖgithubᚗcomᚋericlsᚋimgddᚋgr
 	return ec._APIKey(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNAddImagesToAlbumInput2githubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAddImagesToAlbumInput(ctx context.Context, v any) (model.AddImagesToAlbumInput, error) {
+	res, err := ec.unmarshalInputAddImagesToAlbumInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNAddImagesToAlbumResult2githubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAddImagesToAlbumResult(ctx context.Context, sel ast.SelectionSet, v model.AddImagesToAlbumResult) graphql.Marshaler {
+	return ec._AddImagesToAlbumResult(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNAddImagesToAlbumResult2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAddImagesToAlbumResult(ctx context.Context, sel ast.SelectionSet, v *model.AddImagesToAlbumResult) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._AddImagesToAlbumResult(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNAlbum2githubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbum(ctx context.Context, sel ast.SelectionSet, v model.Album) graphql.Marshaler {
+	return ec._Album(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNAlbum2ᚕᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbumᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.Album) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNAlbum2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbum(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNAlbum2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbum(ctx context.Context, sel ast.SelectionSet, v *model.Album) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._Album(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNAlbumImage2githubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbumImage(ctx context.Context, sel ast.SelectionSet, v model.AlbumImage) graphql.Marshaler {
+	return ec._AlbumImage(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNAlbumImage2ᚕᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbumImageᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.AlbumImage) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNAlbumImage2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbumImage(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNAlbumImage2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbumImage(ctx context.Context, sel ast.SelectionSet, v *model.AlbumImage) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._AlbumImage(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNAlbumImageEntryInput2ᚕᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbumImageEntryInputᚄ(ctx context.Context, v any) ([]*model.AlbumImageEntryInput, error) {
+	var vSlice []any
+	vSlice = graphql.CoerceList(v)
+	var err error
+	res := make([]*model.AlbumImageEntryInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNAlbumImageEntryInput2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbumImageEntryInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalNAlbumImageEntryInput2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbumImageEntryInput(ctx context.Context, v any) (*model.AlbumImageEntryInput, error) {
+	res, err := ec.unmarshalInputAlbumImageEntryInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNAlbumImagesPage2githubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbumImagesPage(ctx context.Context, sel ast.SelectionSet, v model.AlbumImagesPage) graphql.Marshaler {
+	return ec._AlbumImagesPage(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNAlbumImagesPage2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbumImagesPage(ctx context.Context, sel ast.SelectionSet, v *model.AlbumImagesPage) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._AlbumImagesPage(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNAlbumsResult2githubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbumsResult(ctx context.Context, sel ast.SelectionSet, v model.AlbumsResult) graphql.Marshaler {
+	return ec._AlbumsResult(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNAlbumsResult2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbumsResult(ctx context.Context, sel ast.SelectionSet, v *model.AlbumsResult) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._AlbumsResult(ctx, sel, v)
+}
+
 func (ec *executionContext) unmarshalNAnchor2githubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAnchor(ctx context.Context, v any) (model.Anchor, error) {
 	var res model.Anchor
 	err := res.UnmarshalGQL(v)
@@ -11408,9 +14324,33 @@ func (ec *executionContext) marshalNCreateAPIKeyResult2ᚖgithubᚗcomᚋericls�
 	return ec._CreateAPIKeyResult(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNCreateAlbumInput2githubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐCreateAlbumInput(ctx context.Context, v any) (model.CreateAlbumInput, error) {
+	res, err := ec.unmarshalInputCreateAlbumInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) unmarshalNCreateUserWithOrganizationInput2githubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐCreateUserWithOrganizationInput(ctx context.Context, v any) (model.CreateUserWithOrganizationInput, error) {
 	res, err := ec.unmarshalInputCreateUserWithOrganizationInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNDeleteAlbumInput2githubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐDeleteAlbumInput(ctx context.Context, v any) (model.DeleteAlbumInput, error) {
+	res, err := ec.unmarshalInputDeleteAlbumInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNDeleteAlbumResult2githubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐDeleteAlbumResult(ctx context.Context, sel ast.SelectionSet, v model.DeleteAlbumResult) graphql.Marshaler {
+	return ec._DeleteAlbumResult(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNDeleteAlbumResult2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐDeleteAlbumResult(ctx context.Context, sel ast.SelectionSet, v *model.DeleteAlbumResult) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._DeleteAlbumResult(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNDeleteImageInput2githubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐDeleteImageInput(ctx context.Context, v any) (model.DeleteImageInput, error) {
@@ -11464,6 +14404,36 @@ func (ec *executionContext) marshalNID2string(ctx context.Context, sel ast.Selec
 	return res
 }
 
+func (ec *executionContext) unmarshalNID2ᚕstringᚄ(ctx context.Context, v any) ([]string, error) {
+	var vSlice []any
+	vSlice = graphql.CoerceList(v)
+	var err error
+	res := make([]string, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNID2string(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalNID2ᚕstringᚄ(ctx context.Context, sel ast.SelectionSet, v []string) graphql.Marshaler {
+	ret := make(graphql.Array, len(v))
+	for i := range v {
+		ret[i] = ec.marshalNID2string(ctx, sel, v[i])
+	}
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
 func (ec *executionContext) marshalNImage2ᚕᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐImageᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.Image) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -11488,6 +14458,32 @@ func (ec *executionContext) marshalNImage2ᚖgithubᚗcomᚋericlsᚋimgddᚋgra
 		return graphql.Null
 	}
 	return ec._Image(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNImageAlbumMembership2ᚕᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐImageAlbumMembershipᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.ImageAlbumMembership) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNImageAlbumMembership2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐImageAlbumMembership(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNImageAlbumMembership2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐImageAlbumMembership(ctx context.Context, sel ast.SelectionSet, v *model.ImageAlbumMembership) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._ImageAlbumMembership(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNImageEdge2ᚕᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐImageEdgeᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.ImageEdge) graphql.Marshaler {
@@ -11692,6 +14688,25 @@ func (ec *executionContext) marshalNPublicImage2ᚖgithubᚗcomᚋericlsᚋimgdd
 		return graphql.Null
 	}
 	return ec._PublicImage(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNRemoveImagesFromAlbumInput2githubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐRemoveImagesFromAlbumInput(ctx context.Context, v any) (model.RemoveImagesFromAlbumInput, error) {
+	res, err := ec.unmarshalInputRemoveImagesFromAlbumInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNRemoveImagesFromAlbumResult2githubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐRemoveImagesFromAlbumResult(ctx context.Context, sel ast.SelectionSet, v model.RemoveImagesFromAlbumResult) graphql.Marshaler {
+	return ec._RemoveImagesFromAlbumResult(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNRemoveImagesFromAlbumResult2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐRemoveImagesFromAlbumResult(ctx context.Context, sel ast.SelectionSet, v *model.RemoveImagesFromAlbumResult) graphql.Marshaler {
+	if v == nil {
+		if !graphql.HasFieldError(ctx, graphql.GetFieldContext(ctx)) {
+			graphql.AddErrorf(ctx, "the requested element is null which the schema does not allow")
+		}
+		return graphql.Null
+	}
+	return ec._RemoveImagesFromAlbumResult(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNResetPasswordInput2githubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐResetPasswordInput(ctx context.Context, v any) (model.ResetPasswordInput, error) {
@@ -11903,6 +14918,16 @@ func (ec *executionContext) marshalNTime2timeᚐTime(ctx context.Context, sel as
 		}
 	}
 	return res
+}
+
+func (ec *executionContext) unmarshalNUpdateAlbumImageCaptionInput2githubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐUpdateAlbumImageCaptionInput(ctx context.Context, v any) (model.UpdateAlbumImageCaptionInput, error) {
+	res, err := ec.unmarshalInputUpdateAlbumImageCaptionInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNUpdateAlbumInput2githubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐUpdateAlbumInput(ctx context.Context, v any) (model.UpdateAlbumInput, error) {
+	res, err := ec.unmarshalInputUpdateAlbumInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) marshalNUser2ᚕᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐUserᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.User) graphql.Marshaler {
@@ -12144,6 +15169,21 @@ func (ec *executionContext) unmarshalNcreateStorageDefinitionInput2githubᚗcom�
 func (ec *executionContext) unmarshalNupdateStorageDefinitionInput2githubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐUpdateStorageDefinitionInput(ctx context.Context, v any) (model.UpdateStorageDefinitionInput, error) {
 	res, err := ec.unmarshalInputupdateStorageDefinitionInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOAlbum2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbum(ctx context.Context, sel ast.SelectionSet, v *model.Album) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._Album(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOAlbumFilterInput2ᚖgithubᚗcomᚋericlsᚋimgddᚋgraphᚋmodelᚐAlbumFilterInput(ctx context.Context, v any) (*model.AlbumFilterInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := ec.unmarshalInputAlbumFilterInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) unmarshalOBoolean2bool(ctx context.Context, v any) (bool, error) {

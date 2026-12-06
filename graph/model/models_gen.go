@@ -7,7 +7,54 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"time"
 )
+
+type AddImagesToAlbumInput struct {
+	AlbumID string `json:"albumId"`
+	// Your own live images, added at the end of the album in this order. Images already in it are left as they are.
+	Images []*AlbumImageEntryInput `json:"images"`
+}
+
+type AddImagesToAlbumResult struct {
+	Album *Album `json:"album"`
+	Added int    `json:"added"`
+}
+
+type AlbumFilterInput struct {
+	// Only albums created by this organization user.
+	CreatedBy *string `json:"createdBy,omitempty"`
+}
+
+// An image's place in an album, as its owner sees it.
+type AlbumImage struct {
+	Image *Image `json:"image"`
+	// Describes the image in this album.
+	Caption *string   `json:"caption,omitempty"`
+	AddedAt time.Time `json:"addedAt"`
+	// The image's number in the album. See PublicAlbumImage.number.
+	Number int `json:"number"`
+}
+
+type AlbumImageEntryInput struct {
+	ImageID string  `json:"imageId"`
+	Caption *string `json:"caption,omitempty"`
+}
+
+type AlbumImagesPage struct {
+	Images []*AlbumImage `json:"images"`
+	// Whether there are more images after these.
+	HasMore bool `json:"hasMore"`
+}
+
+type AlbumsResult struct {
+	// Albums, newest first.
+	Albums      []*Album `json:"albums"`
+	TotalCount  int      `json:"totalCount"`
+	HasNextPage bool     `json:"hasNextPage"`
+	// Pass as `after` for the next page.
+	EndCursor *string `json:"endCursor,omitempty"`
+}
 
 type ApplyBlurInput struct {
 	BaseImageID string           `json:"baseImageId"`
@@ -49,10 +96,30 @@ type CreateAPIKeyResult struct {
 	Secret string `json:"secret"`
 }
 
+type CreateAlbumInput struct {
+	Title string `json:"title"`
+}
+
 type CreateUserWithOrganizationInput struct {
 	UserEmail        string `json:"userEmail"`
 	UserPassword     string `json:"userPassword"`
 	OrganizationName string `json:"organizationName"`
+}
+
+type DeleteAlbumInput struct {
+	ID string `json:"id"`
+}
+
+type DeleteAlbumResult struct {
+	ID string `json:"id"`
+}
+
+// An album an image is in, with the image's caption there.
+type ImageAlbumMembership struct {
+	Album   *Album    `json:"album"`
+	Caption *string   `json:"caption,omitempty"`
+	AddedAt time.Time `json:"addedAt"`
+	Number  int       `json:"number"`
 }
 
 type Mutation struct {
@@ -75,12 +142,34 @@ type PublicAlbumNewImages struct {
 type Query struct {
 }
 
+type RemoveImagesFromAlbumInput struct {
+	AlbumID  string   `json:"albumId"`
+	ImageIds []string `json:"imageIds"`
+}
+
+type RemoveImagesFromAlbumResult struct {
+	Album   *Album `json:"album"`
+	Removed int    `json:"removed"`
+}
+
 type RevokeAPIKeyInput struct {
 	ID string `json:"id"`
 }
 
 type RevokeAPIKeyResult struct {
 	ID string `json:"id"`
+}
+
+type UpdateAlbumImageCaptionInput struct {
+	AlbumID string `json:"albumId"`
+	ImageID string `json:"imageId"`
+	// The new caption; empty to remove it.
+	Caption string `json:"caption"`
+}
+
+type UpdateAlbumInput struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
 }
 
 type ViewerResult struct {

@@ -10,6 +10,7 @@ import (
 	"github.com/ericls/imgdd/email"
 	"github.com/ericls/imgdd/identity"
 	"github.com/ericls/imgdd/image"
+	"github.com/ericls/imgdd/ratelimit"
 	"github.com/ericls/imgdd/storage"
 )
 
@@ -41,4 +42,9 @@ type Resolver struct {
 	// PublicAlbumMaxImages caps the images publicAlbum returns; 0 means
 	// DefaultPublicAlbumMaxImages.
 	PublicAlbumMaxImages int
+	// AlbumCreateLimiter and AlbumEditLimiter limit, per organization user,
+	// creating albums and changing them. The server shares them with the
+	// HTTP API, so both count against one budget. Nil means no limit.
+	AlbumCreateLimiter *ratelimit.RateLimiter
+	AlbumEditLimiter   *ratelimit.RateLimiter
 }

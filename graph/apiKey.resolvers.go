@@ -58,8 +58,3 @@ func (r *viewerResolver) APIKeys(ctx context.Context, obj *model.Viewer) ([]*mod
 	}
 	return ret, nil
 }
-
-// Mutation returns MutationResolver implementation.
-func (r *Resolver) Mutation() MutationResolver { return &mutationResolver{r} }
-
-type mutationResolver struct{ *Resolver }
