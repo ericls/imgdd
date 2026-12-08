@@ -175,6 +175,8 @@
       "newImages_few": "{{count}} новых изображения",
       "newImages_many": "{{count}} новых изображений",
       "newImages_other": "{{count}} новых изображения",
+      "before": "До · #{{number}}",
+      "after": "После · #{{number}}",
       "openFullSize": "Открыть в полном размере",
       "details": "Подробнее"
     },

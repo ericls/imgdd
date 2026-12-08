@@ -21,6 +21,8 @@ type PublicAlbumImage struct {
 	Caption *string      `json:"caption"`
 	AddedAt time.Time    `json:"addedAt"`
 	Number  int          `json:"number"`
+	// BeforeNumber is null when the image has no before image in the album.
+	BeforeNumber *int `json:"beforeNumber"`
 }
 
 // Album is an album as seen by those who can manage it.

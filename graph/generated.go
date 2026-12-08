@@ -235,10 +235,11 @@ type ComplexityRoot struct {
 	}
 
 	PublicAlbumImage struct {
-		AddedAt func(childComplexity int) int
-		Caption func(childComplexity int) int
-		Image   func(childComplexity int) int
-		Number  func(childComplexity int) int
+		AddedAt      func(childComplexity int) int
+		BeforeNumber func(childComplexity int) int
+		Caption      func(childComplexity int) int
+		Image        func(childComplexity int) int
+		Number       func(childComplexity int) int
 	}
 
 	PublicAlbumNewImages struct {
@@ -1240,6 +1241,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PublicAlbumImage.AddedAt(childComplexity), true
+	case "PublicAlbumImage.beforeNumber":
+		if e.ComplexityRoot.PublicAlbumImage.BeforeNumber == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicAlbumImage.BeforeNumber(childComplexity), true
 	case "PublicAlbumImage.caption":
 		if e.ComplexityRoot.PublicAlbumImage.Caption == nil {
 			break
@@ -2149,6 +2156,8 @@ func (ec *executionContext) childFields_PublicAlbumImage(ctx context.Context, fi
 		return ec.fieldContext_PublicAlbumImage_addedAt(ctx, field)
 	case "number":
 		return ec.fieldContext_PublicAlbumImage_number(ctx, field)
+	case "beforeNumber":
+		return ec.fieldContext_PublicAlbumImage_beforeNumber(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PublicAlbumImage", field.Name)
 }
@@ -6577,6 +6586,29 @@ func (ec *executionContext) _PublicAlbumImage_number(ctx context.Context, field 
 	)
 }
 func (ec *executionContext) fieldContext_PublicAlbumImage_number(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicAlbumImage", field, false, false, errors.New("field of type Int does not have child fields"))
+}
+
+func (ec *executionContext) _PublicAlbumImage_beforeNumber(ctx context.Context, field graphql.CollectedField, obj *model.PublicAlbumImage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicAlbumImage_beforeNumber(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.BeforeNumber, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int) graphql.Marshaler {
+			return ec.marshalOInt2ᚖint(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PublicAlbumImage_beforeNumber(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("PublicAlbumImage", field, false, false, errors.New("field of type Int does not have child fields"))
 }
 
@@ -12438,6 +12470,8 @@ func (ec *executionContext) _PublicAlbumImage(ctx context.Context, sel ast.Selec
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "beforeNumber":
+			out.Values[i] = ec._PublicAlbumImage_beforeNumber(ctx, field, obj)
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}

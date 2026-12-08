@@ -141,5 +141,6 @@ type ImageRepo interface {
 	ListImageAlbums(imageId string) ([]*dm.AlbumMembership, error)
 	AddImagesToAlbum(albumId string, entries []dm.AlbumImageEntry, addedById string) (int, error)
 	RemoveImagesFromAlbum(albumId string, imageIds []string) (int, error)
-	CreateAndSaveUploadedImageInAlbum(image *dm.Image, mimeType string, fileBytes []byte, storageDefinitionId string, saveFn SaveFunc, albumId string, caption string) (*dm.StoredImage, error)
+	CreateAndSaveUploadedImageInAlbum(image *dm.Image, mimeType string, fileBytes []byte, storageDefinitionId string, saveFn SaveFunc, albumId string, caption string, beforeImageId string) (*dm.StoredImage, error)
+	LiveAlbumImageIds(albumId string, imageIds []string) (map[string]bool, error)
 }

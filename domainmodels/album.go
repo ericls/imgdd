@@ -96,4 +96,8 @@ type AlbumImage struct {
 	// removing or expiring an image leaves a gap in the numbers rather than
 	// renumbering the images after it.
 	Number int
+	// BeforeNumber is the number in the same album of the image this one is
+	// the "after" of (see createImages' parent), or 0 when it has none, or
+	// that image is not a live image in this album.
+	BeforeNumber int
 }
