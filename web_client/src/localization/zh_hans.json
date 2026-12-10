@@ -151,6 +151,13 @@
       "confirmDelete": "确定要删除这张图片吗?<br/><b>{{name}}</b>",
       "revision": "修订版"
     },
+    "imageGallery": {
+      "loadMore": "加载更多",
+      "loadFailed": "无法加载图片。",
+      "retry": "重试",
+      "empty": "还没有图片。",
+      "showing": "已显示 {{shown}} / {{total}} 张图片"
+    },
     "imageDetail": {
       "errorLoading": "加载图片出错",
       "imageNotFound": "未找到图片",

@@ -387,6 +387,76 @@ func tBasicPaginationByCreatedAt(t *testing.T, tc *TestContext) {
 	require.True(t, resp2.Viewer.Images.PageInfo.HasPreviousPage)
 }
 
+// Walking back with before from the middle of the list, as the web client
+// does after restoring a saved scroll position, returns the page above in
+// display order and says whether there is more above it.
+func tBackwardPaginationByCreatedAt(t *testing.T, tc *TestContext) {
+	type Resp struct {
+		Viewer *struct {
+			Images *model.ImagesResult
+		}
+	}
+	query := `
+	query foo($after: String, $before: String) {
+		viewer {
+			images(orderBy: {createdAt: desc} after: $after before: $before) {
+				pageInfo {
+					hasNextPage
+					hasPreviousPage
+				}
+				edges {
+					cursor
+					node {
+						id
+					}
+				}
+			}
+		}
+	}`
+	orgUser := tc.forceAuthenticate(asSiteOwner)
+	sd := createStorageDefinition(t, tc)
+	perPage := domainmodels.ImageResultPerPage
+	for i := 0; i < perPage*2+6; i++ {
+		createImage(t, tc, orgUser.Id, sd.Id)
+	}
+	ids := func(r Resp) []string {
+		out := make([]string, len(r.Viewer.Images.Edges))
+		for i, e := range r.Viewer.Images.Edges {
+			out[i] = e.Node.ID
+		}
+		return out
+	}
+
+	var page1, page2, page3 Resp
+	require.NoError(t, tc.client.Post(query, &page1))
+	require.Len(t, page1.Viewer.Images.Edges, perPage)
+	require.NoError(t, tc.client.Post(query, &page2, client.Var("after", page1.Viewer.Images.Edges[perPage-1].Cursor)))
+	require.Len(t, page2.Viewer.Images.Edges, perPage)
+	require.NoError(t, tc.client.Post(query, &page3, client.Var("after", page2.Viewer.Images.Edges[perPage-1].Cursor)))
+	require.Len(t, page3.Viewer.Images.Edges, 6)
+
+	// Before the first image of page 3: page 2, with more above.
+	var back2 Resp
+	require.NoError(t, tc.client.Post(query, &back2, client.Var("before", page3.Viewer.Images.Edges[0].Cursor)))
+	require.Equal(t, ids(page2), ids(back2))
+	require.True(t, back2.Viewer.Images.PageInfo.HasPreviousPage)
+	require.True(t, back2.Viewer.Images.PageInfo.HasNextPage)
+
+	// Before the first image of page 2: page 1, at the top.
+	var back1 Resp
+	require.NoError(t, tc.client.Post(query, &back1, client.Var("before", page2.Viewer.Images.Edges[0].Cursor)))
+	require.Equal(t, ids(page1), ids(back1))
+	require.False(t, back1.Viewer.Images.PageInfo.HasPreviousPage)
+	require.True(t, back1.Viewer.Images.PageInfo.HasNextPage)
+
+	// Starting halfway down page 2, as a restore does: the rest of the list
+	// from there, with more above.
+	var mid Resp
+	require.NoError(t, tc.client.Post(query, &mid, client.Var("after", page2.Viewer.Images.Edges[11].Cursor)))
+	require.Equal(t, append(ids(page2)[12:], ids(page3)...), ids(mid))
+	require.True(t, mid.Viewer.Images.PageInfo.HasPreviousPage)
+}
+
 func tDeletingImage(t *testing.T, tc *TestContext) {
 	graphqlDoc := `
   mutation foo($input: DeleteImageInput!) {
@@ -1333,6 +1403,7 @@ func TestImageResolvers(t *testing.T) {
 		tPublicImageResolvesAnyLiveImage,
 		tBasicPagination,
 		tBasicPaginationByCreatedAt,
+		tBackwardPaginationByCreatedAt,
 		tDeletingImage,
 		tImageCreatedByIsPopulated,
 		tImageCreatedByNullWhenNoCreator,

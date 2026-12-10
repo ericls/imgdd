@@ -3,13 +3,15 @@ import React from "react";
 import classNames from "classnames";
 import { ADMIN_MENU_CONFIG } from "~src/common/ImageGallery/menu";
 import { ImageGallery } from "~src/common/ImageGallery/render";
-import { useDebounce } from "~src/lib/hooks";
+import { useSearchParamState } from "~src/lib/hooks";
 import { HEADING_2 } from "~src/ui/classNames";
 import { Input } from "~src/ui/input";
 
 export function ListImages() {
-  const [searchTerm, setSearchTerm] = React.useState("");
-  const debouncedSearchTerm = useDebounce(searchTerm, 500);
+  const [searchTerm, setSearchTerm, committedSearchTerm] = useSearchParamState(
+    "q",
+    500,
+  );
   return (
     <div className="m-auto max-w-full mx-8">
       <h1 className={classNames(HEADING_2, "font-poppins")}>
@@ -26,7 +28,8 @@ export function ListImages() {
       <div className="mt-6">
         <ImageGallery
           menuConfig={ADMIN_MENU_CONFIG}
-          nameContains={debouncedSearchTerm || undefined}
+          nameContains={committedSearchTerm || undefined}
+          persistKey="site-admin-images"
           showCreatorInfo
         />
       </div>

@@ -1,7 +1,6 @@
 import React from "react";
 import { RenderingImageItem } from "./types";
 import { MenuItem, MenuSections } from "~src/ui/menu";
-import { useDeleteImage } from "./data";
 import { copyText } from "~src/lib/copyText";
 import { toast } from "react-toastify";
 import { absoluteURL } from "~src/lib/url";
@@ -170,25 +169,25 @@ function getDeleteMenuItem({
 }
 export function useImageItemMenu(
   image: RenderingImageItem,
-  config?: ImageItemMenuConfig,
+  config: ImageItemMenuConfig | undefined,
+  deleteImage: (id: string) => PromiseLike<unknown>,
 ): MenuSections | null {
   const { i18n } = useTranslation();
   const navigate = useNavigate();
-  const { execute: executeDelete } = useDeleteImage(image.id);
   const menuSections = React.useMemo(() => {
     if (!config) return null;
     return config.sections.map((section) => {
       const items = section.names.map((name) =>
         getMenuItemByName(name, {
           image,
-          onDelete: executeDelete,
+          onDelete: () => deleteImage(image.id),
           i18n,
           navigate,
         }),
       );
       return { id: section.id, items };
     });
-  }, [image, config, executeDelete, i18n, navigate]);
+  }, [image, config, deleteImage, i18n, navigate]);
   if (!menuSections) return null;
   return {
     children: menuSections,

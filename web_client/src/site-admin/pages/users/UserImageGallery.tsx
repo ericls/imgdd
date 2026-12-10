@@ -46,7 +46,11 @@ export function UserImageGallery() {
         </h2>
       </div>
       <div className="p-4">
-        <ImageGallery createdById={userId} menuConfig={ADMIN_MENU_CONFIG} />
+        <ImageGallery
+          createdById={userId}
+          menuConfig={ADMIN_MENU_CONFIG}
+          persistKey="site-admin-user-images"
+        />
       </div>
     </>
   );

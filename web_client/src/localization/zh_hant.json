@@ -151,6 +151,13 @@
       "confirmDelete": "確定要刪除這張圖片嗎？<br/><b>{{name}}</b>",
       "revision": "修訂版"
     },
+    "imageGallery": {
+      "loadMore": "載入更多",
+      "loadFailed": "無法載入圖片。",
+      "retry": "重試",
+      "empty": "還沒有圖片。",
+      "showing": "已顯示 {{shown}} / {{total}} 張圖片"
+    },
     "imageDetail": {
       "errorLoading": "載入圖片時出錯",
       "imageNotFound": "找不到圖片",

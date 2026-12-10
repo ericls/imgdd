@@ -1,12 +1,17 @@
 import React from "react";
-import { useLazyQuery, useMutation } from "@apollo/client/react";
+import { useApolloClient, useMutation } from "@apollo/client/react";
 import { gql } from "~src/__generated__";
 import {
+  ImageFilterInput,
   ImageOrderByInput,
-  ImagesQueryQuery,
-  ImagesQueryQueryVariables,
   PaginationDirection,
 } from "~src/__generated__/graphql";
+import { readGalleryPosition } from "~src/lib/galleryPosition";
+import {
+  ImagesPage,
+  imageListReducer,
+  initialImageListState,
+} from "./listState";
 
 const ImagesQueryDoc = gql(`
   query ImagesQuery(
@@ -26,10 +31,7 @@ const ImagesQueryDoc = gql(`
         pageInfo {
           hasNextPage
           hasPreviousPage
-          startCursor
-          endCursor
           totalCount
-          currentCount
         }
         edges {
           cursor
@@ -41,9 +43,6 @@ const ImagesQueryDoc = gql(`
             nominalHeight
             nominalByteSize
             createdAt
-            storedImages {
-              id
-            }
             parent {
               id
               name
@@ -62,107 +61,161 @@ const ImagesQueryDoc = gql(`
   }
 `);
 
-export type UseImagesQueryOptions = {
+const ORDER_BY: ImageOrderByInput = { createdAt: PaginationDirection.Desc };
+
+export type UseInfiniteImagesOptions = {
   createdById?: string;
   nameContains?: string;
+  // Where the scroll position of this list is saved, if it is; the hook
+  // starts the list at the saved position.
+  positionKey?: string | null;
 };
 
-export function useImagesQuery({
+export function useInfiniteImages({
   nameContains,
   createdById,
-}: UseImagesQueryOptions) {
-  const [orderBy, setOrderBy] = React.useState<ImageOrderByInput>({
-    createdAt: PaginationDirection.Desc,
-  });
-  const [after, setAfter] = React.useState<string | null>(null);
-  const [before, setBefore] = React.useState<string | null>(null);
-  const [prevNameContains, setPrevNameContains] = React.useState(nameContains);
-  if (prevNameContains !== nameContains) {
-    setPrevNameContains(nameContains);
-    setAfter(null);
-    setBefore(null);
-  }
-  const variables: ImagesQueryQueryVariables = React.useMemo(() => {
-    return {
-      orderBy,
-      filters: {
-        nameContains,
-        createdBy: createdById,
-      },
-      after,
-      before,
-    };
-  }, [after, before, createdById, nameContains, orderBy]);
-  const [
-    executeQuery,
-    {
-      data: rawData,
-      loading,
-      previousData: rawPreviousData,
-      error,
-      refetch,
-      variables: dataVariables,
-    },
-  ] = useLazyQuery(ImagesQueryDoc, {
-    fetchPolicy: "network-only",
-  });
-  const data = rawData as ImagesQueryQuery | undefined;
-  const previousData = rawPreviousData as ImagesQueryQuery | undefined;
-  const execute = React.useCallback(
-    () => executeQuery({ variables }),
-    [executeQuery, variables],
+  positionKey = null,
+}: UseInfiniteImagesOptions) {
+  const client = useApolloClient();
+  const filters = React.useMemo<ImageFilterInput>(
+    () => ({ nameContains, createdBy: createdById }),
+    [nameContains, createdById],
   );
-  const currentPageInfo = React.useMemo<
-    ImagesQueryQuery["viewer"]["images"]["pageInfo"]
-  >(() => {
-    return (
-      data?.viewer.images.pageInfo ?? {
-        hasNextPage: false,
-        hasPreviousPage: false,
-        startCursor: null,
-        endCursor: null,
-        totalCount: 0,
-        currentCount: 0,
-      }
-    );
-  }, [data]);
-  const goNext = React.useCallback(() => {
-    if (currentPageInfo.hasNextPage) {
-      setBefore(null);
-      setAfter(currentPageInfo.endCursor ?? null);
-    }
-  }, [currentPageInfo]);
-  const goPrev = React.useCallback(() => {
-    if (currentPageInfo.hasPreviousPage) {
-      setAfter(null);
-      setBefore(currentPageInfo.startCursor ?? null);
-    }
-  }, [currentPageInfo]);
-  const hasPrev = currentPageInfo.hasPreviousPage;
-  const hasNext = currentPageInfo.hasNextPage;
-  if (
-    !hasPrev &&
-    !hasNext &&
-    data?.viewer.images.edges.length === 0 &&
-    !loading
-  ) {
-    if (variables.after || variables.before) {
-      refetch({ ...variables, after: null, before: null });
-    }
+  const listKey = JSON.stringify([filters, positionKey]);
+  const [state, dispatch] = React.useReducer(
+    imageListReducer,
+    listKey,
+    initialImageListState,
+  );
+  if (state.key !== listKey) {
+    dispatch({ type: "reset", key: listKey });
   }
-  return {
-    execute,
-    data: data || previousData,
-    loading,
-    error,
-    refetch,
-    goNext,
-    goPrev,
-    hasPrev,
-    hasNext,
-    setOrderBy,
-    dataVariables,
-  };
+
+  // Requests answer for the list they were made for: a response that
+  // arrives after the filters changed is dropped.
+  const generation = React.useRef(0);
+  const inFlight = React.useRef({ next: false, prev: false });
+  const stateRef = React.useRef(state);
+  React.useLayoutEffect(() => {
+    stateRef.current = state;
+  });
+
+  const fetchPage = React.useCallback(
+    async (cursors: { after?: string; before?: string }) => {
+      const { data } = await client.query({
+        query: ImagesQueryDoc,
+        variables: { orderBy: ORDER_BY, filters, ...cursors },
+        // Each page is shown once and kept here; caching every page would
+        // only grow the store.
+        fetchPolicy: "no-cache",
+      });
+      if (!data) throw new Error("No data");
+      const { edges, pageInfo } = data.viewer.images;
+      return {
+        edges,
+        hasNextPage: pageInfo.hasNextPage,
+        hasPreviousPage: pageInfo.hasPreviousPage,
+        totalCount: pageInfo.totalCount ?? null,
+      } satisfies ImagesPage;
+    },
+    [client, filters],
+  );
+
+  React.useEffect(() => {
+    // Starting a new list makes the old one's page requests stale.
+    generation.current++;
+    inFlight.current = { next: false, prev: false };
+    const saved = positionKey ? readGalleryPosition(positionKey) : null;
+    let cancelled = false;
+    const isCurrent = () => !cancelled;
+    (async () => {
+      if (saved?.cursor) {
+        const page = await fetchPage({ after: saved.cursor });
+        if (!isCurrent()) return;
+        // An empty page means the saved place is gone: start at the top.
+        if (page.edges.length > 0) {
+          dispatch({
+            type: "initialLoaded",
+            page,
+            lead: saved.lead,
+            restore: saved,
+          });
+          return;
+        }
+      }
+      const page = await fetchPage({});
+      if (!isCurrent()) return;
+      const restore =
+        saved && saved.cursor === null && saved.anchorSlot === 0 ? saved : null;
+      dispatch({ type: "initialLoaded", page, lead: 0, restore });
+    })().catch((error: unknown) => {
+      if (!isCurrent()) return;
+      dispatch({
+        type: "loadFailed",
+        direction: "initial",
+        error: error instanceof Error ? error : new Error(String(error)),
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchPage, positionKey, state.attempt]);
+
+  const load = React.useCallback(
+    (direction: "next" | "prev", columns: number) => {
+      const s = stateRef.current;
+      const more = direction === "next" ? s.hasNext : s.hasPrev;
+      if (
+        inFlight.current[direction] ||
+        !more ||
+        s.loading.initial ||
+        s.error ||
+        s.edges.length === 0
+      ) {
+        return;
+      }
+      const gen = generation.current;
+      inFlight.current[direction] = true;
+      dispatch({ type: "loadStarted", direction });
+      const cursors =
+        direction === "next"
+          ? { after: s.edges[s.edges.length - 1].cursor }
+          : { before: s.edges[0].cursor };
+      fetchPage(cursors).then(
+        (page) => {
+          if (gen !== generation.current) return;
+          inFlight.current[direction] = false;
+          dispatch(
+            direction === "next"
+              ? { type: "nextLoaded", page }
+              : { type: "prevLoaded", page, columns },
+          );
+        },
+        (error: unknown) => {
+          if (gen !== generation.current) return;
+          inFlight.current[direction] = false;
+          dispatch({
+            type: "loadFailed",
+            direction,
+            error: error instanceof Error ? error : new Error(String(error)),
+          });
+        },
+      );
+    },
+    [fetchPage],
+  );
+
+  const retry = React.useCallback(() => dispatch({ type: "retry" }), []);
+  const markRestored = React.useCallback(
+    () => dispatch({ type: "restored" }),
+    [],
+  );
+  const removeImage = React.useCallback(
+    (id: string) => dispatch({ type: "removed", id }),
+    [],
+  );
+
+  return { state, load, retry, markRestored, removeImage };
 }
 
 const DeleteImageDoc = gql(`
@@ -173,19 +226,21 @@ const DeleteImageDoc = gql(`
   }
 `);
 
-export function useDeleteImage(imageId: string) {
-  const [execute, { loading, error, data }] = useMutation(DeleteImageDoc, {
-    variables: {
-      input: {
-        id: imageId,
-      },
-    },
-    refetchQueries: [ImagesQueryDoc],
-  });
-  return {
-    execute,
-    loading,
-    error,
-    data,
-  };
+// Deletes an image and drops it from the Apollo cache, so that other views
+// holding it (an album, the image's page) stop showing it.
+export function useDeleteImage() {
+  const [mutate] = useMutation(DeleteImageDoc);
+  return React.useCallback(
+    (imageId: string) =>
+      mutate({
+        variables: { input: { id: imageId } },
+        update(cache) {
+          cache.evict({
+            id: cache.identify({ __typename: "Image", id: imageId }),
+          });
+          cache.gc();
+        },
+      }),
+    [mutate],
+  );
 }

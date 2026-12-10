@@ -4,7 +4,7 @@ import classNames from "classnames";
 import { DEFAULT_MENU_CONFIG } from "~src/common/ImageGallery/menu";
 import { ImageGallery } from "~src/common/ImageGallery/render";
 import { useAuth } from "~src/lib/auth";
-import { useDebounce } from "~src/lib/hooks";
+import { useSearchParamState } from "~src/lib/hooks";
 import { HEADING_2 } from "~src/ui/classNames";
 import { FullScreenLoader } from "~src/ui/fullscreenLoader";
 import { Input } from "~src/ui/input";
@@ -15,8 +15,10 @@ export function ListImages() {
     () => authData?.viewer.organizationUser,
     [authData],
   );
-  const [searchTerm, setSearchTerm] = React.useState("");
-  const debouncedSearchTerm = useDebounce(searchTerm, 500);
+  const [searchTerm, setSearchTerm, committedSearchTerm] = useSearchParamState(
+    "q",
+    500,
+  );
   if (isAuthLoading || !user) {
     return <FullScreenLoader />;
   }
@@ -37,7 +39,8 @@ export function ListImages() {
         <ImageGallery
           menuConfig={DEFAULT_MENU_CONFIG}
           createdById={user?.id}
-          nameContains={debouncedSearchTerm || undefined}
+          nameContains={committedSearchTerm || undefined}
+          persistKey="profile-images"
         />
       </div>
     </div>
