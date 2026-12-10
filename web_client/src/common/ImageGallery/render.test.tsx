@@ -229,4 +229,34 @@ describe("ImageGallery", () => {
       expect(scrollBy).not.toHaveBeenCalled();
     });
   });
+
+  it("starts a new list when the search changes", async () => {
+    const consoleError = vi.spyOn(console, "error");
+    const page = (name: string, from: number) => ({
+      request: {
+        query: ImagesQueryDocument,
+        variables: (vars: Record<string, unknown>) =>
+          (vars.filters as { nameContains?: string }).nameContains === name,
+      },
+      result: imagesPage(from, from + 3, { hasNext: false, hasPrev: false }),
+      // Strict mode runs the loading effect twice.
+      maxUsageCount: 2,
+    });
+    const tree = (name: string) => (
+      <React.StrictMode>
+        <MockedProvider mocks={[page("a", 0), page("b", 100)]}>
+          <MemoryRouter>
+            <ImageGallery nameContains={name} />
+          </MemoryRouter>
+        </MockedProvider>
+      </React.StrictMode>
+    );
+    const { rerender } = render(tree("a"));
+    expect(await screen.findByAltText(preview(0))).toBeInTheDocument();
+
+    rerender(tree("b"));
+    expect(await screen.findByAltText(preview(100))).toBeInTheDocument();
+    expect(screen.queryByAltText(preview(0))).not.toBeInTheDocument();
+    expect(consoleError).not.toHaveBeenCalled();
+  });
 });
