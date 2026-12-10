@@ -9,13 +9,13 @@ import { BlockLoader } from "~src/ui/loader";
 import { ImageItemMenuConfig, useImageItemMenu } from "./menu";
 import { MenuWithTrigger } from "~src/ui/menuWithTrigger";
 import { DefaultMenuIcon } from "~src/ui/menu";
-import { Link } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { useAuth } from "~src/lib/auth";
 import { routes } from "~src/routes";
 import { useTranslation } from "react-i18next";
 import { useGridWindow } from "./useGridWindow";
 import { positionToSave, restoredScrollTop } from "./gridMath";
-import { writeGalleryPosition } from "~src/lib/galleryPosition";
+import { readPositionParams, writePositionToHistory } from "./urlPosition";
 
 const MIN_COLUMN_WIDTH = 280;
 // Match gap-x-6 and the row gap the grid used before it was windowed.
@@ -154,10 +154,11 @@ type ImageGalleryProps = {
   itemRenderer?: ImageItemRendererFn;
   menuConfig?: ImageItemMenuConfig;
   showCreatorInfo?: boolean;
-  // Names this gallery's scroll position, which is then kept for the tab's
-  // session and restored on refresh or on coming back. Leave it out for
-  // galleries that are part of something else, such as a picker.
-  persistKey?: string;
+  // Keep the scroll position in the address bar (?from=…&at=…), so that a
+  // refresh or the back button returns to it. Only for the gallery that is
+  // the page; leave it off for one that is part of something else, such as
+  // a picker.
+  keepPositionInUrl?: boolean;
 };
 
 // An infinitely scrolling grid of the viewer's images. Only the rows near
@@ -168,16 +169,20 @@ export function ImageGallery({
   itemRenderer,
   menuConfig,
   showCreatorInfo = false,
-  persistKey,
+  keepPositionInUrl = false,
 }: ImageGalleryProps) {
   const { t } = useTranslation();
-  const positionKey = persistKey
-    ? `${persistKey}|${JSON.stringify([createdById ?? null, nameContains ?? null])}`
-    : null;
+  // The position in the URL is read once, when the gallery mounts: on a
+  // refresh, or on coming back to this history entry.
+  const [searchParams] = useSearchParams();
+  const [restoreFrom] = React.useState(() =>
+    keepPositionInUrl ? readPositionParams(searchParams) : null,
+  );
+  const { pathname } = useLocation();
   const { state, load, retry, markRestored, removeImage } = useInfiniteImages({
     nameContains,
     createdById,
-    positionKey,
+    restoreFrom,
   });
   const { edges, lead } = state;
 
@@ -186,28 +191,33 @@ export function ImageGallery({
   const saveTimer = React.useRef(0);
   const latest = React.useRef({
     state,
-    positionKey,
+    keepPositionInUrl,
+    pathname,
     geometry: { columns: 1, pitch: 0 },
     relTop: { current: 0 } as React.RefObject<number>,
   });
-  const savePosition = React.useCallback(() => {
+  const cancelSave = React.useCallback(() => {
     window.clearTimeout(saveTimer.current);
     saveTimer.current = 0;
-    const { state, positionKey, geometry, relTop } = latest.current;
-    if (!positionKey || state.loading.initial || state.error) return;
+  }, []);
+  const savePosition = React.useCallback(() => {
+    cancelSave();
+    const { state, keepPositionInUrl, pathname, geometry, relTop } =
+      latest.current;
+    if (!keepPositionInUrl || state.loading.initial || state.error) return;
     // Until the saved position is applied, the scroll position is not the
     // user's.
     if (state.pendingRestore) return;
-    writeGalleryPosition(
-      positionKey,
-      positionToSave({
-        relTop: relTop.current,
-        geometry,
-        lead: state.lead,
-        cursors: state.edges.map((edge) => edge.cursor),
-      }),
-    );
-  }, []);
+    // Never write into another page's history entry.
+    if (window.location.pathname !== pathname) return;
+    const position = positionToSave({
+      relTop: relTop.current,
+      geometry,
+      lead: state.lead,
+      cursors: state.edges.map((edge) => edge.cursor),
+    });
+    if (position !== undefined) writePositionToHistory(position);
+  }, [cancelSave]);
   const scheduleSave = React.useCallback(() => {
     if (saveTimer.current) return;
     saveTimer.current = window.setTimeout(savePosition, SAVE_POSITION_DELAY_MS);
@@ -224,27 +234,39 @@ export function ImageGallery({
   React.useLayoutEffect(() => {
     latest.current = {
       state,
-      positionKey,
+      keepPositionInUrl,
+      pathname,
       geometry: grid.geometry,
       relTop: grid.relTopRef,
     };
   });
 
-  // Save on leaving: on unmount (in-app navigation) and when the page is
-  // hidden or unloaded (refresh, closing the tab).
+  // The URL must hold the latest position before this history entry is
+  // left. Clicks are what navigate in the app (links, menu items), so a
+  // pending save is written before any click is handled; the page hiding
+  // covers a refresh or closing the tab. Once the entry has been left (back
+  // or forward, unmount), a pending save would write into the wrong entry,
+  // so it is dropped.
   React.useEffect(() => {
-    if (!positionKey) return;
-    window.addEventListener("pagehide", savePosition);
+    if (!keepPositionInUrl) return;
+    const flush = () => {
+      if (saveTimer.current) savePosition();
+    };
     const onVisibility = () => {
       if (document.visibilityState === "hidden") savePosition();
     };
+    window.addEventListener("click", flush, true);
+    window.addEventListener("pagehide", savePosition);
+    window.addEventListener("popstate", cancelSave);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
+      window.removeEventListener("click", flush, true);
       window.removeEventListener("pagehide", savePosition);
+      window.removeEventListener("popstate", cancelSave);
       document.removeEventListener("visibilitychange", onVisibility);
-      savePosition();
+      cancelSave();
     };
-  }, [positionKey, savePosition]);
+  }, [keepPositionInUrl, savePosition, cancelSave]);
 
   // Apply a saved position once a real row has been measured.
   const { pendingRestore } = state;
@@ -283,13 +305,22 @@ export function ImageGallery({
     scrollByPx(state.scrollAdjust.rows * pitch);
   }, [state.scrollAdjust, pitch, scrollByPx]);
 
-  // A new search starts at the top of the gallery.
+  // A new search starts at the top of the gallery, and the position in the
+  // URL, which belonged to the old results, goes.
   const shownKey = React.useRef(state.key);
   React.useLayoutEffect(() => {
     if (shownKey.current === state.key) return;
     shownKey.current = state.key;
+    cancelSave();
+    if (keepPositionInUrl) writePositionToHistory(null);
     if (grid.relTopRef.current > 0) scrollToRelTop(0);
-  }, [state.key, grid.relTopRef, scrollToRelTop]);
+  }, [
+    state.key,
+    grid.relTopRef,
+    scrollToRelTop,
+    cancelSave,
+    keepPositionInUrl,
+  ]);
 
   // Fetch more when the rendered rows (a viewport beyond what is visible)
   // reach either end of what is loaded.

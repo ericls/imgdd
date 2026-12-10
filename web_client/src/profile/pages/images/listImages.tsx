@@ -40,7 +40,7 @@ export function ListImages() {
           menuConfig={DEFAULT_MENU_CONFIG}
           createdById={user?.id}
           nameContains={committedSearchTerm || undefined}
-          persistKey="profile-images"
+          keepPositionInUrl
         />
       </div>
     </div>

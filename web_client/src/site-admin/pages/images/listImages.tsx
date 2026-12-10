@@ -29,7 +29,7 @@ export function ListImages() {
         <ImageGallery
           menuConfig={ADMIN_MENU_CONFIG}
           nameContains={committedSearchTerm || undefined}
-          persistKey="site-admin-images"
+          keepPositionInUrl
           showCreatorInfo
         />
       </div>

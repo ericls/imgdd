@@ -59,12 +59,11 @@ export function visibleRows(
 }
 
 export type SavedPosition = {
-  // Fetch `after` this cursor to get the image in slot `lead`; null to fetch
-  // from the start of the list.
+  // Fetch `after` this cursor to get the image in `anchorSlot`; null to
+  // fetch from the start of the list (then anchorSlot is 0).
   cursor: string | null;
-  // Slots before the first fetched image.
-  lead: number;
-  // First slot of the row at the top of the viewport.
+  // First slot of the row at the top of the viewport. Its slot number is
+  // also how many images are above it.
   anchorSlot: number;
   // How far the viewport's top is into that row, as a fraction of the pitch,
   // so that the position survives a change of width.
@@ -74,7 +73,8 @@ export type SavedPosition = {
 // Describes the scroll position so that it can be restored with a single
 // request: the cursor of the image just before the top visible row, and
 // where that row sits. Returns null at the top of the list, where there is
-// nothing to restore.
+// nothing to restore, and undefined when the top row is not loaded yet (it
+// is a placeholder about to be filled), which leaves the last position.
 export function positionToSave({
   relTop,
   geometry,
@@ -85,31 +85,22 @@ export function positionToSave({
   geometry: GridGeometry;
   lead: number;
   cursors: string[];
-}): SavedPosition | null {
+}): SavedPosition | null | undefined {
   const { columns, pitch } = geometry;
-  if (cursors.length === 0 || pitch <= 0) return null;
+  if (cursors.length === 0 || pitch <= 0) return undefined;
   if (relTop <= 0 && lead === 0) return null;
   const top = Math.max(0, relTop);
   const anchorRow = Math.floor(top / pitch);
   const offsetRatio = (top - anchorRow * pitch) / pitch;
   const anchorSlot = anchorRow * columns;
+  if (anchorSlot === 0) {
+    // In the first row: there is no image before it, so fetch from the start.
+    return lead === 0 ? { cursor: null, anchorSlot, offsetRatio } : undefined;
+  }
   // Index of the loaded image just before the anchor slot.
   const before = Math.min(cursors.length - 1, anchorSlot - lead - 1);
-  if (before >= 0) {
-    return {
-      cursor: cursors[before],
-      lead: lead + before + 1,
-      anchorSlot,
-      offsetRatio,
-    };
-  }
-  if (lead === 0) {
-    // In the first row: there is no image before it, so fetch from the start.
-    return { cursor: null, lead: 0, anchorSlot, offsetRatio };
-  }
-  // The anchor row is at or above the first loaded image. Fetching after the
-  // first image leaves it as a placeholder that is fetched right away.
-  return { cursor: cursors[0], lead: lead + 1, anchorSlot, offsetRatio };
+  if (before < 0) return undefined;
+  return { cursor: cursors[before], anchorSlot, offsetRatio };
 }
 
 // Where to scroll, relative to the grid's top, to show a saved position.

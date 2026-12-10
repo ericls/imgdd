@@ -6,7 +6,7 @@ import {
   ImageOrderByInput,
   PaginationDirection,
 } from "~src/__generated__/graphql";
-import { readGalleryPosition } from "~src/lib/galleryPosition";
+import type { SavedPosition } from "./gridMath";
 import {
   ImagesPage,
   imageListReducer,
@@ -66,22 +66,23 @@ const ORDER_BY: ImageOrderByInput = { createdAt: PaginationDirection.Desc };
 export type UseInfiniteImagesOptions = {
   createdById?: string;
   nameContains?: string;
-  // Where the scroll position of this list is saved, if it is; the hook
-  // starts the list at the saved position.
-  positionKey?: string | null;
+  // A position to start the list at, as found in the URL when the gallery
+  // mounted. It applies to the first list only: a new search starts at the
+  // top.
+  restoreFrom?: SavedPosition | null;
 };
 
 export function useInfiniteImages({
   nameContains,
   createdById,
-  positionKey = null,
+  restoreFrom = null,
 }: UseInfiniteImagesOptions) {
   const client = useApolloClient();
   const filters = React.useMemo<ImageFilterInput>(
     () => ({ nameContains, createdBy: createdById }),
     [nameContains, createdById],
   );
-  const listKey = JSON.stringify([filters, positionKey]);
+  const listKey = JSON.stringify(filters);
   const [state, dispatch] = React.useReducer(
     imageListReducer,
     listKey,
@@ -96,6 +97,11 @@ export function useInfiniteImages({
   const generation = React.useRef(0);
   const inFlight = React.useRef({ next: false, prev: false });
   const stateRef = React.useRef(state);
+  // The position to restore, tied to the list it was saved for, and
+  // forgotten once a list has been shown (not when a request starts: in
+  // development React runs effects twice, and the first run's request is
+  // dropped).
+  const restore = React.useRef({ key: listKey, position: restoreFrom });
   React.useLayoutEffect(() => {
     stateRef.current = state;
   });
@@ -125,19 +131,24 @@ export function useInfiniteImages({
     // Starting a new list makes the old one's page requests stale.
     generation.current++;
     inFlight.current = { next: false, prev: false };
-    const saved = positionKey ? readGalleryPosition(positionKey) : null;
+    const saved =
+      restore.current.key === listKey ? restore.current.position : null;
     let cancelled = false;
     const isCurrent = () => !cancelled;
+    const shown = () => {
+      restore.current = { key: "", position: null };
+    };
     (async () => {
       if (saved?.cursor) {
         const page = await fetchPage({ after: saved.cursor });
         if (!isCurrent()) return;
         // An empty page means the saved place is gone: start at the top.
         if (page.edges.length > 0) {
+          shown();
           dispatch({
             type: "initialLoaded",
             page,
-            lead: saved.lead,
+            lead: saved.anchorSlot,
             restore: saved,
           });
           return;
@@ -145,9 +156,13 @@ export function useInfiniteImages({
       }
       const page = await fetchPage({});
       if (!isCurrent()) return;
-      const restore =
-        saved && saved.cursor === null && saved.anchorSlot === 0 ? saved : null;
-      dispatch({ type: "initialLoaded", page, lead: 0, restore });
+      shown();
+      dispatch({
+        type: "initialLoaded",
+        page,
+        lead: 0,
+        restore: saved && saved.cursor === null ? saved : null,
+      });
     })().catch((error: unknown) => {
       if (!isCurrent()) return;
       dispatch({
@@ -159,7 +174,7 @@ export function useInfiniteImages({
     return () => {
       cancelled = true;
     };
-  }, [fetchPage, positionKey, state.attempt]);
+  }, [fetchPage, listKey, state.attempt]);
 
   const load = React.useCallback(
     (direction: "next" | "prev", columns: number) => {

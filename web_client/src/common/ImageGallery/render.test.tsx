@@ -5,7 +5,6 @@ import { MemoryRouter } from "react-router";
 import { mockResizeObserver } from "jsdom-testing-mocks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ImagesQueryDocument } from "~src/__generated__/graphql";
-import { writeGalleryPosition } from "~src/lib/galleryPosition";
 import { ImageGallery } from "./render";
 
 mockResizeObserver();
@@ -81,10 +80,11 @@ function imagesMock(cursors: Cursors, result: ReturnType<typeof imagesPage>) {
 function renderGallery(
   mocks: ReturnType<typeof imagesMock>[],
   props: React.ComponentProps<typeof ImageGallery> = {},
+  url = "/",
 ) {
   return render(
     <MockedProvider mocks={mocks.map((m) => m.mock)}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[url]}>
         <ImageGallery {...props} />
       </MemoryRouter>
     </MockedProvider>,
@@ -111,7 +111,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  sessionStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -157,7 +156,7 @@ describe("ImageGallery", () => {
     expect(second.matched).not.toHaveBeenCalled();
   });
 
-  describe("with a saved position", () => {
+  describe("with a position in the URL", () => {
     let scrollBy: ReturnType<typeof vi.fn>;
     beforeEach(() => {
       scrollBy = vi.fn();
@@ -165,12 +164,6 @@ describe("ImageGallery", () => {
     });
 
     it("starts at the saved image and fills in the images above", async () => {
-      writeGalleryPosition("gallery|[null,null]", {
-        cursor: "c11",
-        lead: 12,
-        anchorSlot: 12,
-        offsetRatio: 0.5,
-      });
       const fromTop = imagesMock(
         {},
         imagesPage(0, 24, { hasNext: true, hasPrev: false }),
@@ -183,7 +176,11 @@ describe("ImageGallery", () => {
         { before: "c12" },
         imagesPage(0, 12, { hasNext: true, hasPrev: false }),
       );
-      renderGallery([fromTop, restored, above], { persistKey: "gallery" });
+      renderGallery(
+        [fromTop, restored, above],
+        { keepPositionInUrl: true },
+        "/?from=c11&at=12.5",
+      );
 
       expect(await screen.findByAltText(preview(12))).toBeInTheDocument();
       expect(restored.matched).toHaveBeenCalled();
@@ -196,12 +193,6 @@ describe("ImageGallery", () => {
     });
 
     it("starts at the top when the saved image is gone", async () => {
-      writeGalleryPosition("gallery|[null,null]", {
-        cursor: "c11",
-        lead: 12,
-        anchorSlot: 12,
-        offsetRatio: 0,
-      });
       const restored = imagesMock(
         { after: "c11" },
         imagesPage(0, 0, { hasNext: false, hasPrev: false }),
@@ -210,10 +201,31 @@ describe("ImageGallery", () => {
         {},
         imagesPage(0, 6, { hasNext: false, hasPrev: false }),
       );
-      renderGallery([restored, fromTop], { persistKey: "gallery" });
+      renderGallery(
+        [restored, fromTop],
+        { keepPositionInUrl: true },
+        "/?from=c11&at=12",
+      );
 
       expect(await screen.findByAltText(preview(0))).toBeInTheDocument();
       await waitFor(() => expect(fromTop.matched).toHaveBeenCalled());
+      expect(scrollBy).not.toHaveBeenCalled();
+    });
+
+    it("ignores it in a gallery that does not keep its position", async () => {
+      const fromTop = imagesMock(
+        {},
+        imagesPage(0, 24, { hasNext: true, hasPrev: false }),
+      );
+      const restored = imagesMock(
+        { after: "c11" },
+        imagesPage(12, 24, { hasNext: false, hasPrev: true }),
+      );
+      renderGallery([fromTop, restored], {}, "/?from=c11&at=12.5");
+
+      expect(await screen.findByAltText(preview(0))).toBeInTheDocument();
+      expect(fromTop.matched).toHaveBeenCalled();
+      expect(restored.matched).not.toHaveBeenCalled();
       expect(scrollBy).not.toHaveBeenCalled();
     });
   });

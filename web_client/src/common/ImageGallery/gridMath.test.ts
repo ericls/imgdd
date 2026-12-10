@@ -59,39 +59,33 @@ describe("positionToSave", () => {
 
   it("saves the cursor before the top visible row", () => {
     // 350px down: row 3 (slots 12-15) is at the top, half way in.
-    const saved = positionToSave({ relTop: 350, geometry, lead: 0, cursors });
-    expect(saved).toEqual({
-      cursor: "c11",
-      lead: 12,
-      anchorSlot: 12,
-      offsetRatio: 0.5,
-    });
+    expect(positionToSave({ relTop: 350, geometry, lead: 0, cursors })).toEqual(
+      { cursor: "c11", anchorSlot: 12, offsetRatio: 0.5 },
+    );
   });
 
   it("accounts for placeholder slots before the loaded images", () => {
     // 20 slots of placeholders, so slot 24 holds image 4.
-    const saved = positionToSave({ relTop: 600, geometry, lead: 20, cursors });
-    expect(saved).toEqual({
-      cursor: "c3",
-      lead: 24,
-      anchorSlot: 24,
-      offsetRatio: 0,
-    });
+    expect(
+      positionToSave({ relTop: 600, geometry, lead: 20, cursors }),
+    ).toEqual({ cursor: "c3", anchorSlot: 24, offsetRatio: 0 });
   });
 
   it("fetches from the start when the first row is partly scrolled", () => {
     expect(positionToSave({ relTop: 40, geometry, lead: 0, cursors })).toEqual({
       cursor: null,
-      lead: 0,
       anchorSlot: 0,
       offsetRatio: 0.4,
     });
   });
 
-  it("falls back to the first loaded image when looking at placeholders", () => {
-    expect(
-      positionToSave({ relTop: 100, geometry, lead: 20, cursors }),
-    ).toEqual({ cursor: "c0", lead: 21, anchorSlot: 4, offsetRatio: 0 });
+  it("leaves the last position while the top row is a placeholder", () => {
+    expect(positionToSave({ relTop: 100, geometry, lead: 20, cursors })).toBe(
+      undefined,
+    );
+    expect(positionToSave({ relTop: 10, geometry, lead: 20, cursors })).toBe(
+      undefined,
+    );
   });
 
   it("round-trips through restoredScrollTop, also at another width", () => {

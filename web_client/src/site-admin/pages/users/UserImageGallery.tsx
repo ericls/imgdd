@@ -49,7 +49,7 @@ export function UserImageGallery() {
         <ImageGallery
           createdById={userId}
           menuConfig={ADMIN_MENU_CONFIG}
-          persistKey="site-admin-user-images"
+          keepPositionInUrl
         />
       </div>
     </>
