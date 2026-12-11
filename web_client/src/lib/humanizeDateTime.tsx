@@ -7,8 +7,9 @@ dayjs.extend(relativeTime);
 
 export function useHumanizeDateTime({ datetimeStr }: { datetimeStr: string }) {
   const { i18n } = useTranslation();
-  dayjs.locale(i18n.language);
-
-  // Convert the date string to a Day.js object and return relative time
-  return dayjs(datetimeStr).fromNow();
+  // Set the locale on this instance only: changing dayjs's global locale on
+  // every render of every card is work, and a side effect of rendering.
+  // (Called with no name, locale() reads the locale instead of setting it.)
+  const date = dayjs(datetimeStr);
+  return (i18n.language ? date.locale(i18n.language) : date).fromNow();
 }

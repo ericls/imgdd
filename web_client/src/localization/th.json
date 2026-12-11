@@ -151,6 +151,13 @@
       "confirmDelete": "คุณแน่ใจหรือไม่ว่าต้องการลบภาพนี้?<br/><b>{{name}}</b>",
       "revision": "ฉบับแก้ไข"
     },
+    "imageGallery": {
+      "loadMore": "โหลดเพิ่มเติม",
+      "loadFailed": "ไม่สามารถโหลดภาพได้",
+      "retry": "ลองอีกครั้ง",
+      "empty": "ยังไม่มีภาพ",
+      "showing": "{{shown}} จาก {{total}} ภาพ"
+    },
     "imageDetail": {
       "errorLoading": "เกิดข้อผิดพลาดในการโหลดภาพ",
       "imageNotFound": "ไม่พบภาพ",

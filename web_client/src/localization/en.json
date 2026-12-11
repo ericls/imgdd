@@ -151,6 +151,13 @@
       "confirmDelete": "Are you sure you want to delete this image?<br/><b>{{name}}</b>",
       "revision": "Revision"
     },
+    "imageGallery": {
+      "loadMore": "Load more",
+      "loadFailed": "Couldn't load images.",
+      "retry": "Try again",
+      "empty": "No images yet.",
+      "showing": "{{shown}} of {{total}} images"
+    },
     "imageDetail": {
       "errorLoading": "Error loading image",
       "imageNotFound": "Image not found",
