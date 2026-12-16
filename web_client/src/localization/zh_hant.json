@@ -112,6 +112,7 @@
         "general": "一般",
         "users": "使用者",
         "images": "圖片",
+        "albums": "相簿",
         "storage": "儲存",
         "storageBackend": "儲存後端"
       },
@@ -120,6 +121,12 @@
           "title": "管理圖片",
           "searchPlaceholder": "依名稱搜尋…"
         }
+      },
+      "albums": {
+        "title": "管理相簿",
+        "empty": "還沒有相簿。",
+        "owner": "擁有者:",
+        "ownerDeleted": "擁有者的帳號已刪除"
       },
       "users": {
         "list": {

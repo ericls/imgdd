@@ -17,6 +17,10 @@ export const routes = {
   siteAdmin: {
     root: `/${routeSegments.siteAdmin}`,
     images: `/${routeSegments.siteAdmin}/${routeSegments.images}`,
+    albums: `/${routeSegments.siteAdmin}/${routeSegments.albums}`,
+    // By internal id, like profile.album.
+    album: (albumId: string) =>
+      `/${routeSegments.siteAdmin}/${routeSegments.albums}/${albumId}`,
     users: `/${routeSegments.siteAdmin}/${routeSegments.users}`,
     userImages: (orgUserId: string) =>
       `/${routeSegments.siteAdmin}/${routeSegments.users}/${orgUserId}/${routeSegments.images}`,

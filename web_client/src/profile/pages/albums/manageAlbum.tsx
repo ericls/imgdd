@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "react-toastify";
 import { HiCheckCircle } from "react-icons/hi2";
 import { gql } from "~src/__generated__";
+import { AlbumOwner } from "~src/common/AlbumList";
 import { ImageGallery } from "~src/common/ImageGallery/render";
 import { RenderingImageItem } from "~src/common/ImageGallery/types";
 import { routes } from "~src/routes";
@@ -41,6 +42,10 @@ const ALBUM_QUERY = gql(`
         viewerCanEdit
         createdBy {
           id
+          user {
+            id
+            email
+          }
         }
         images(afterNumber: $afterNumber, limit: $limit) {
           images {
@@ -338,7 +343,14 @@ function ImagePicker({
   );
 }
 
-export function ManageAlbum() {
+// Also used by the site admin, with its own list to go back to.
+export function ManageAlbum({
+  listPath = routes.profile.albums,
+  showOwner = false,
+}: {
+  listPath?: string;
+  showOwner?: boolean;
+}) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { albumId = "" } = useParams();
@@ -371,11 +383,11 @@ export function ManageAlbum() {
     try {
       await deleteAlbum({ variables: { input: { id: album.id } } });
       toast(t("profile.albums.deleted"));
-      navigate(routes.profile.albums);
+      navigate(listPath);
     } catch (err) {
       toast.error((err as Error).message);
     }
-  }, [album, deleteAlbum, navigate, t]);
+  }, [album, deleteAlbum, listPath, navigate, t]);
 
   const onRemove = React.useCallback(
     async (imageId: string) => {
@@ -465,7 +477,7 @@ export function ManageAlbum() {
     return (
       <div className="mx-8">
         <p className={TEXT_COLOR}>{t("album.notFound")}</p>
-        <Link to={routes.profile.albums} className={LINK_COLOR}>
+        <Link to={listPath} className={LINK_COLOR}>
           {t("profile.albums.backToList")}
         </Link>
       </div>
@@ -474,10 +486,7 @@ export function ManageAlbum() {
 
   return (
     <div className="m-auto max-w-4xl mx-8 pb-8">
-      <Link
-        to={routes.profile.albums}
-        className={classNames("text-sm", LINK_COLOR)}
-      >
+      <Link to={listPath} className={classNames("text-sm", LINK_COLOR)}>
         {t("profile.albums.backToList")}
       </Link>
       <h1 className={classNames(HEADING_2, "font-poppins mt-2 break-words")}>
@@ -486,6 +495,11 @@ export function ManageAlbum() {
       <p className={classNames("mt-1 text-sm", SECONDARY_TEXT_COLOR_DIM)}>
         {t("album.imageCount", { count: album.imageCount })}
       </p>
+      {showOwner && (
+        <p className={classNames("mt-1 text-sm", SECONDARY_TEXT_COLOR_DIM)}>
+          <AlbumOwner owner={album.createdBy} />
+        </p>
+      )}
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
         <TitleEditor key={album.title} albumId={album.id} title={album.title} />

@@ -112,6 +112,7 @@
         "general": "General",
         "users": "Users",
         "images": "Images",
+        "albums": "Albums",
         "storage": "Storage",
         "storageBackend": "Storage backend"
       },
@@ -120,6 +121,12 @@
           "title": "Manage images",
           "searchPlaceholder": "Search by name..."
         }
+      },
+      "albums": {
+        "title": "Manage albums",
+        "empty": "There are no albums yet.",
+        "owner": "Owner:",
+        "ownerDeleted": "The owner's account was deleted"
       },
       "users": {
         "list": {

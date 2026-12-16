@@ -4,12 +4,13 @@ import {
   HiOutlineUsers as UsersIcon,
   HiOutlineServerStack as SotrageIcon,
 } from "react-icons/hi2";
-import { PiImages as ImagesIcon } from "react-icons/pi";
+import { PiBooks as AlbumsIcon, PiImages as ImagesIcon } from "react-icons/pi";
 import {
   DashboardLayout,
   DashboardLayoutMenuGroups,
 } from "~src/common/layout/dashboardLayout";
 import { useTranslation } from "react-i18next";
+import { routes } from "~src/routes";
 
 export function SiteAdminLayout() {
   const { t } = useTranslation();
@@ -31,6 +32,13 @@ export function SiteAdminLayout() {
             icon: <ImagesIcon />,
             active: (location) =>
               location.pathname.startsWith("/site-admin/images"),
+          },
+          {
+            title: t("siteadmin.nav.albums"),
+            to: routes.siteAdmin.albums,
+            icon: <AlbumsIcon />,
+            active: (location) =>
+              location.pathname.startsWith(routes.siteAdmin.albums),
           },
         ],
       },
