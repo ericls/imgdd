@@ -19,13 +19,18 @@ import {
 const PAGE_SIZE = 50;
 
 const ALBUMS_QUERY = gql(`
-  query ListAlbums($filters: AlbumFilterInput, $after: String, $first: Int!) {
+  query ListAlbums(
+    $filters: AlbumFilterInput
+    $after: String
+    $first: Int!
+    $withIdentifier: Boolean!
+  ) {
     viewer {
       id
       albums(filters: $filters, after: $after, first: $first) {
         albums {
           id
-          identifier
+          identifier @include(if: $withIdentifier)
           title
           createdAt
           imageCount
@@ -65,7 +70,7 @@ export function AlbumList({
   albumPath,
   emptyText,
   showOwner = false,
-  renderActions,
+  renderShareLink,
 }: {
   // Whose albums to list, or null for everyone's, which only site owners
   // get. Required, so that a page can't list everyone's by leaving it out.
@@ -73,12 +78,15 @@ export function AlbumList({
   albumPath: (albumId: string) => string;
   emptyText: string;
   showOwner?: boolean;
-  renderActions?: (album: ListedAlbum) => React.ReactNode;
+  // Given each album's identifier, which opens its public page to anyone.
+  // Identifiers are only requested when this is set.
+  renderShareLink?: (identifier: string) => React.ReactNode;
 }) {
   const { t } = useTranslation();
   const { data, loading, error, fetchMore } = useQuery(ALBUMS_QUERY, {
     variables: {
       first: PAGE_SIZE,
+      withIdentifier: renderShareLink !== undefined,
       filters: createdById === null ? null : { createdBy: createdById },
     },
     fetchPolicy: "cache-and-network",
@@ -164,7 +172,7 @@ export function AlbumList({
                 </span>
               </div>
             </div>
-            {renderActions?.(album)}
+            {album.identifier && renderShareLink?.(album.identifier)}
           </li>
         ))}
       </ul>

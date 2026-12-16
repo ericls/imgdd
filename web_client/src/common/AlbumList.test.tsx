@@ -1,6 +1,7 @@
 import React from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { InMemoryCache } from "@apollo/client";
 import { MockedProvider } from "@apollo/client/testing/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
@@ -65,6 +66,7 @@ function renderPage(
   pages: ReturnType<typeof album>[][],
 ) {
   const sent = vi.fn();
+  const cache = new InMemoryCache();
   const albumMocks = pages.map((albums, i) => ({
     request: {
       query: ListAlbumsDocument,
@@ -89,28 +91,31 @@ function renderPage(
     },
   }));
   render(
-    <MockedProvider mocks={[authMock, ...albumMocks]}>
+    <MockedProvider mocks={[authMock, ...albumMocks]} cache={cache}>
       <AuthProvider>
         <MemoryRouter>{page}</MemoryRouter>
       </AuthProvider>
     </MockedProvider>,
   );
-  return sent;
+  return { sent, cache };
 }
 
 describe("album lists", () => {
   it("asks for only the viewer's own albums in the profile", async () => {
-    const sent = renderPage(<ProfileAlbums />, [[album("a", "me")]]);
+    const { sent } = renderPage(<ProfileAlbums />, [[album("a", "me")]]);
     const link = await screen.findByRole("link", { name: "title a" });
     expect(link).toHaveAttribute("href", "/profile/albums/a");
     expect(sent).toHaveBeenCalled();
     for (const [vars] of sent.mock.calls) {
       expect(vars.filters).toEqual({ createdBy: "me" });
     }
+    expect(
+      screen.getByRole("link", { name: "profile.albums.open" }),
+    ).toHaveAttribute("href", expect.stringContaining("/albums/secret-a"));
   });
 
   it("keeps the owner filter when loading more", async () => {
-    const sent = renderPage(<ProfileAlbums />, [
+    const { sent } = renderPage(<ProfileAlbums />, [
       [album("a", "me")],
       [album("b", "me")],
     ]);
@@ -125,7 +130,7 @@ describe("album lists", () => {
   });
 
   it("lists everyone's albums with their owners in the site admin", async () => {
-    const sent = renderPage(<AdminAlbums />, [
+    const { sent, cache } = renderPage(<AdminAlbums />, [
       [album("a", "someone"), album("b", null)],
     ]);
     const link = await screen.findByRole("link", { name: "title a" });
@@ -137,7 +142,11 @@ describe("album lists", () => {
       screen.getByText("siteadmin.albums.ownerDeleted"),
     ).toBeInTheDocument();
     expect(sent.mock.calls[0][0].filters).toBeNull();
-    // The secret share links are not spread over the list.
+    // The secret share links are neither requested nor shown.
+    for (const [vars] of sent.mock.calls) {
+      expect(vars.withIdentifier).toBe(false);
+    }
+    expect(JSON.stringify(cache.extract())).not.toContain("secret-");
     expect(document.body.innerHTML).not.toContain("secret-");
   });
 });

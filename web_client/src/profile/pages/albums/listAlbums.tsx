@@ -84,8 +84,8 @@ export function ListAlbums() {
           createdById={userId}
           albumPath={routes.profile.album}
           emptyText={t("profile.albums.empty")}
-          renderActions={(album) => (
-            <ShareLinkButtons identifier={album.identifier} />
+          renderShareLink={(identifier) => (
+            <ShareLinkButtons identifier={identifier} />
           )}
         />
       </div>
