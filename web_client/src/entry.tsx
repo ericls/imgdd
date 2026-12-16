@@ -78,6 +78,16 @@ const router = createBrowserRouter([
         },
       },
       {
+        path: `${routeSegments.albums}/*`,
+        lazy: async () => {
+          const { Albums } =
+            await import("~src/site-admin/pages/albums/albumsIndex");
+          return {
+            element: <Albums />,
+          };
+        },
+      },
+      {
         path: `${routeSegments.storage}/*`,
         index: true,
         lazy: async () => {

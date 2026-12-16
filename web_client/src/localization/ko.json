@@ -112,6 +112,7 @@
         "general": "일반",
         "users": "사용자",
         "images": "이미지",
+        "albums": "앨범",
         "storage": "스토리지",
         "storageBackend": "스토리지 백엔드"
       },
@@ -120,6 +121,12 @@
           "title": "이미지 관리",
           "searchPlaceholder": "이름으로 검색…"
         }
+      },
+      "albums": {
+        "title": "앨범 관리",
+        "empty": "아직 앨범이 없습니다.",
+        "owner": "소유자:",
+        "ownerDeleted": "소유자 계정이 삭제됨"
       },
       "users": {
         "list": {

@@ -112,6 +112,7 @@
         "general": "常规",
         "users": "用户",
         "images": "图片",
+        "albums": "相册",
         "storage": "存储",
         "storageBackend": "存储后端"
       },
@@ -120,6 +121,12 @@
           "title": "管理图片",
           "searchPlaceholder": "按名称搜索…"
         }
+      },
+      "albums": {
+        "title": "管理相册",
+        "empty": "还没有相册。",
+        "owner": "所有者:",
+        "ownerDeleted": "所有者的账号已删除"
       },
       "users": {
         "list": {
