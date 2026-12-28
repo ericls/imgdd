@@ -81,6 +81,19 @@ Tips:
   the longest you may ask for.
 - Upload up to {{MAX_IMAGES}} images per request. Give one `caption` for all of
   them, or one per image in order.
+- **Show before and after side by side.** When a screenshot shows the result
+  of a change you made, upload it with `parent` set to the `id` of the
+  screenshot from before the change, in the same album. The album page then
+  shows the two next to each other.
+
+  ```sh
+  curl -s -H "Authorization: Bearer $IMGDD_API_KEY" \
+    --form-string "album=O96EBCnmxZoNOUE4rJDw0A" \
+    --form-string "parent=4a0b6f0e-1c5d-4f3a-9a53-2d1f6b8e0c11" \
+    --form-string "caption=after: the button fits at 375px" \
+    -F "image=@after.png" \
+    "$IMGDD_URL/api/v1/createImages"
+  ```
 - **Pipe a screenshot without a temporary file** by sending it as the raw
   body: see [One image as the raw body](#one-image-as-the-raw-body).
 - **An image can be in several albums.** To also show a screenshot you already
@@ -183,8 +196,9 @@ A `multipart/form-data` body with these fields, or
 | `expires_in` | no | Seconds until the images expire, from {{MIN_EXPIRES_IN}} to {{MAX_EXPIRES_IN}} (365 days). Applies to every image in the request. Without it, the API key's image expiry applies, if it has one; otherwise images never expire. With a key that has an image expiry, it cannot be longer than that. Expired images are deleted by a periodic task, so they can stay available briefly after expiring. |
 | `album` | no | The `id` of an album you created. The images are added to it as they are stored. Requires the API key of the album's creator, and for an upload-only key, the key the album was created with; anyone else gets `album_not_found`. |
 | `caption` | no, needs `album` | What each image shows, displayed under it on the album page. Either one value for every image, or exactly one value per image, in the same order as the files. Each is trimmed and at most {{MAX_CAPTION}} characters, with no control characters other than tabs and line breaks. Captions are shown as plain text and belong to the image's place in this album. |
+| `parent` | no, needs `album` | The `id` of the image the new one is the "after" of, such as the screenshot from before a fix. The album page shows the two side by side. It must be an image in the same album that is not deleted or expired; otherwise the request fails with `parent_not_found`. Either one value for every image, or exactly one value per image, in the same order as the files. The before image keeps its own place in the album too. |
 
-The `expires_in`, `album` and `caption` fields are checked before any file is
+The `expires_in`, `album`, `caption` and `parent` fields are checked before any file is
 stored. If one is invalid, nothing is uploaded. Send them as fields of the
 multipart body: in the query string they are rejected with `invalid_request`
 (the query string is only for a raw-body upload).
@@ -220,7 +234,7 @@ other fields go in the query string, along with an optional `filename`:
 | Query parameter | Description |
 | --- | --- |
 | `filename` | The image's name. Without it, the image is named `image` with the extension of its type, such as `image.png`. A name without an extension gets one; a name whose extension is for another type fails with `mime_type_mismatch`. Only the last path element is kept. |
-| `expires_in`, `album`, `caption` | As above. `caption` can be given once. |
+| `expires_in`, `album`, `caption`, `parent` | As above. `caption` and `parent` can be given once. |
 
 Any other query parameter, or a query string that does not parse (such as
 an unencoded `%` or a `;` separator), is rejected with `invalid_request`, so
@@ -270,7 +284,8 @@ either an `image` or an `error`; one file failing does not stop the others.
         "expiresAt": null,
         "pageUrl": "{{WEB_UI_URL}}/images/4a0b6f0e-1c5d-4f3a-9a53-2d1f6b8e0c11",
         "caption": "step 2: after the fix; the button no longer wraps at 375px",
-        "albumUrl": "{{WEB_UI_URL}}/albums/O96EBCnmxZoNOUE4rJDw0A"
+        "albumUrl": "{{WEB_UI_URL}}/albums/O96EBCnmxZoNOUE4rJDw0A",
+        "parent": null
       }
     },
     {
@@ -284,8 +299,10 @@ either an `image` or an `error`; one file failing does not stop the others.
 - `url` is the image file. `pageUrl` is its page in the web UI. Use both as
   returned rather than building links yourself.
 - `byteSize` is the stored size, after EXIF removal.
-- `id` is what you pass to `addImagesToAlbum` and `removeImagesFromAlbum`.
-- `expiresAt` (UTC, RFC 3339), `caption` and `albumUrl` are `null` when not set.
+- `id` is what you pass to `addImagesToAlbum` and `removeImagesFromAlbum`, and
+  as `parent` of a later "after" screenshot.
+- `parent` is the `id` of the image this one is the "after" of.
+- `expiresAt` (UTC, RFC 3339), `caption`, `albumUrl` and `parent` are `null` when not set.
 
 ### Status codes
 
@@ -413,7 +430,7 @@ Match on `code`; `message` may change.
 | --- | --- | --- | --- |
 | `method_not_allowed` | 405 | all | The request did not use `POST`. |
 | `invalid_api_key` | 401 | all | The `Authorization` header is malformed or the key is unknown, revoked or expired. For every call but `createImages`, also when no key was sent. |
-| `invalid_request` | 400 | all | The body could not be parsed: for `createImages`, neither multipart nor an image `Content-Type`, a multipart body with `album`, `caption`, `expires_in` or `filename` in the query string, or a raw body with a query string that does not parse, an unknown query parameter, or more than one `filename`; not JSON or form data with at most one `title` and no other fields, or with `title` in the query string, for `createAlbum`; not JSON (with `Content-Type: application/json`) in the documented shape, or with unknown fields, for `addImagesToAlbum` and `removeImagesFromAlbum`; anything but no body or JSON with `after`, or `after` in the query string, for `listAlbums`. In JSON, field names are case-sensitive and each may appear only once. |
+| `invalid_request` | 400 | all | The body could not be parsed: for `createImages`, neither multipart nor an image `Content-Type`, a multipart body with `album`, `caption`, `expires_in`, `parent` or `filename` in the query string, or a raw body with a query string that does not parse, an unknown query parameter, or more than one `filename`; not JSON or form data with at most one `title` and no other fields, or with `title` in the query string, for `createAlbum`; not JSON (with `Content-Type: application/json`) in the documented shape, or with unknown fields, for `addImagesToAlbum` and `removeImagesFromAlbum`; anything but no body or JSON with `after`, or `after` in the query string, for `listAlbums`. In JSON, field names are case-sensitive and each may appear only once. |
 | `insufficient_scope` | 403 | all but createImages and createAlbum | The API key is upload-only. Use a full-access key. |
 | `rate_limited` | 429 | all | Too many requests: uploads, per IP when anonymous and per user with an API key (reported per image), or album calls per user. Slow down. |
 | `internal_error` | 500 | all | Something went wrong on the server. |
@@ -425,6 +442,8 @@ Match on `code`; `message` may change.
 | `too_many_images` | 400 | createImages | More than {{MAX_IMAGES}} files were sent. |
 | `invalid_expires_in` | 400 | createImages | `expires_in` is not a whole number between {{MIN_EXPIRES_IN}} and {{MAX_EXPIRES_IN}}, is longer than the API key's image expiry, or was sent more than once. |
 | `invalid_album` | 400 | createImages, addImagesToAlbum, removeImagesFromAlbum | `album` is empty or missing (in createImages, an empty value; usually an unset variable), or was sent more than once (createImages). |
+| `invalid_parent` | 400 | createImages | `parent` was sent without `album`, was empty, or the number of parents is neither one nor one per image. |
+| `parent_not_found` | 404 | createImages | A `parent` is not an image in the album, or it was deleted or has expired. |
 | `album_not_found` | 404 | createImages, addImagesToAlbum, removeImagesFromAlbum | The album does not exist, the API key does not belong to its creator, or the key is upload-only and the album was not created with it. |
 | `invalid_caption` | 400 | createImages, addImagesToAlbum | A caption is too long or contains control characters other than tabs and line breaks, the number of captions is neither one nor one per image, or captions were sent without `album`. |
 | `invalid_images` | 400 | addImagesToAlbum, removeImagesFromAlbum | `images` is empty, has more than {{MAX_ALBUM_IMAGES}} entries, repeats an id, or has an id that is not an image id. |

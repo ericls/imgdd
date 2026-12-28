@@ -22,6 +22,7 @@ import (
 	"github.com/ericls/imgdd/image"
 	"github.com/ericls/imgdd/ratelimit"
 	"github.com/ericls/imgdd/storage"
+	"github.com/google/uuid"
 )
 
 // apiPathPrefix is where intentions are served: apiPathPrefix + intention.
@@ -80,6 +81,8 @@ type apiImage struct {
 	Caption *string `json:"caption"`
 	// AlbumURL is null for images uploaded without an album.
 	AlbumURL *string `json:"albumUrl"`
+	// Parent is the id of the image this one is the "after" of, or null.
+	Parent *string `json:"parent"`
 }
 
 type apiAlbum struct {
@@ -225,6 +228,57 @@ func parseCaptions(values []string, fileCount int) ([]string, bool) {
 	return captions, true
 }
 
+// resolveUploadParents reads the optional parent form field for fileCount
+// files: no value, one value for every file, or exactly one per file in
+// request order. Each is the id of the image the new one is the "after" of,
+// which must be a live image in album, so the link only ever pairs images
+// the album page shows. It returns one id per file ("" for none), or an
+// error.
+func resolveUploadParents(values []string, fileCount int, album *domainmodels.Album, imageRepo image.ImageRepo) ([]string, *uploadError) {
+	parents := make([]string, fileCount)
+	switch len(values) {
+	case 0:
+		return parents, nil
+	case 1:
+		for i := range parents {
+			parents[i] = values[0]
+		}
+	case fileCount:
+		copy(parents, values)
+	default:
+		return nil, newUploadError(http.StatusBadRequest, "invalid_parent", "Give one parent for all images or one per image")
+	}
+	if album == nil {
+		return nil, newUploadError(http.StatusBadRequest, "invalid_parent",
+			"parent links images in an album; give album too")
+	}
+	for i, parent := range parents {
+		parent = strings.TrimSpace(parent)
+		if parent == "" {
+			// Most likely an unset variable in the caller's script.
+			return nil, newUploadError(http.StatusBadRequest, "invalid_parent", "parent is empty; give the id of an image in the album")
+		}
+		// Image ids are UUIDs; compare them in canonical form.
+		if parsed, err := uuid.Parse(parent); err == nil {
+			parent = parsed.String()
+		}
+		parents[i] = parent
+	}
+	live, err := imageRepo.LiveAlbumImageIds(album.Id, parents)
+	if err != nil {
+		httpLogger.Error().Err(err).Msg("Unable to check parent images")
+		return nil, internalUploadError()
+	}
+	for _, parent := range parents {
+		if !live[parent] {
+			return nil, newUploadError(http.StatusNotFound, "parent_not_found", fmt.Sprintf(
+				"Image %s is not in the album: parent must be an image in the album, not deleted or expired", parent,
+			))
+		}
+	}
+	return parents, nil
+}
+
 // parseExpiresIn reads the optional expires_in form field (seconds from now)
 // and returns when the images should expire, or nil if the field is absent.
 func parseExpiresIn(values []string, now time.Time) (*time.Time, bool) {
@@ -285,6 +339,8 @@ func writeInsufficientScope(w http.ResponseWriter, intention string) {
 //     images expire and are deleted.
 //   - "album": the id of an album, owned by the caller, to add the images to.
 //   - "caption": one caption for every image, or one per image in order.
+//   - "parent": the id of an image in the album that the new one is the
+//     "after" of, for every image or one per image in order.
 //
 // Authentication is optional; without an API key the upload is anonymous and
 // subject to guest limits and rate limiting per IP (limiter). Uploads with a
@@ -376,6 +432,11 @@ func makeAPICreateImagesHandler(
 				}
 			}
 		}
+		parents, parentErr := resolveUploadParents(fields["parent"], len(files), album, imageRepo)
+		if parentErr != nil {
+			writeAPIError(w, parentErr.Status, parentErr.Code, parentErr.Message)
+			return
+		}
 		opts := uploadOptions{ExpiresAt: expiresAt}
 		var albumURL *string
 		if album != nil {
@@ -389,6 +450,7 @@ func makeAPICreateImagesHandler(
 		for i, file := range files {
 			results[i].Filename = file.Filename
 			opts.Caption = captions[i]
+			opts.BeforeImageId = parents[i]
 			var uploaded *uploadedImage
 			var uploadErr *uploadError
 			if orgUser != nil && keyLimiter.IsRateLimited(orgUser.Id) {
@@ -418,6 +480,10 @@ func makeAPICreateImagesHandler(
 			}
 			if uploaded.Caption != "" {
 				results[i].Image.Caption = &uploaded.Caption
+			}
+			if parents[i] != "" {
+				parent := parents[i]
+				results[i].Image.Parent = &parent
 			}
 		}
 		writeAPIJSON(w, status, apiCreateImagesResponse{Results: results})

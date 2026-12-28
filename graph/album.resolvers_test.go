@@ -66,7 +66,7 @@ func createAlbumImage(t *testing.T, tc *TestContext, ownerId string, storageDefI
 	var si *domainmodels.StoredImage
 	var err error
 	if albumId != "" {
-		si, err = tc.imageRepo.CreateAndSaveUploadedImageInAlbum(&img, "image/png", []byte(""), storageDefId, mockSaveFunc, albumId, caption)
+		si, err = tc.imageRepo.CreateAndSaveUploadedImageInAlbum(&img, "image/png", []byte(""), storageDefId, mockSaveFunc, albumId, caption, "")
 	} else {
 		si, err = tc.imageRepo.CreateAndSaveUploadedImage(&img, "image/png", []byte(""), storageDefId, mockSaveFunc)
 	}
@@ -346,5 +346,68 @@ func TestAlbumResolvers(t *testing.T) {
 		tPublicAlbumNumbersKeepGaps,
 		tPublicAlbumShowsEachAlbumsOwnCaption,
 		tPublicAlbumImagesAfter,
+		tPublicAlbumShowsBeforeAndAfter,
 	)
+}
+
+func tPublicAlbumShowsBeforeAndAfter(t *testing.T, tc *TestContext) {
+	sd := createStorageDefinition(t, tc)
+	owner := tc.forceAuthenticate()
+	album, err := tc.imageRepo.CreateAlbum("before and after", owner.Id)
+	require.NoError(t, err)
+	before := createAlbumImage(t, tc, owner.Id, sd.Id, album.Id, "before")
+	identifier := uuid.New().String()
+	after, err := tc.imageRepo.CreateAndSaveUploadedImageInAlbum(&domainmodels.Image{
+		CreatedById: owner.Id, MIMEType: "image/png", Name: identifier + ".png", Identifier: identifier,
+	}, "image/png", []byte(""), sd.Id, mockSaveFunc, album.Id, "after", before.Id)
+	require.NoError(t, err)
+
+	type resp struct {
+		PublicAlbum *struct {
+			Images []struct {
+				Number       int
+				BeforeNumber *int
+				Image        struct{ ID string }
+			}
+			ImagesAfter struct {
+				Images []struct {
+					Number       int
+					BeforeNumber *int
+				}
+			}
+		}
+	}
+	query := func() resp {
+		t.Helper()
+		var r resp
+		require.NoError(t, tc.client.Post(`
+		query publicAlbum($id: ID!) {
+			publicAlbum(id: $id) {
+				images { number beforeNumber image { id } }
+				imagesAfter(number: 1) { images { number beforeNumber } }
+			}
+		}`, &r, client.Var("id", album.Identifier)))
+		require.NotNil(t, r.PublicAlbum)
+		return r
+	}
+
+	tc.clearAuthenticationInfo()
+	r := query()
+	require.Len(t, r.PublicAlbum.Images, 2)
+	require.Nil(t, r.PublicAlbum.Images[0].BeforeNumber)
+	require.Equal(t, after.Image.Id, r.PublicAlbum.Images[1].Image.ID)
+	require.Equal(t, 1, *r.PublicAlbum.Images[1].BeforeNumber)
+	require.Len(t, r.PublicAlbum.ImagesAfter.Images, 1)
+	require.Equal(t, 1, *r.PublicAlbum.ImagesAfter.Images[0].BeforeNumber)
+
+	// The link does not keep the before image from being deleted, and the
+	// album stops showing it once it is.
+	tc.setAuthenticatedUser(owner)
+	var deleted struct{ DeleteImage *struct{ ID string } }
+	require.NoError(t, tc.client.Post(`
+	mutation del($id: ID!) { deleteImage(input: {id: $id}) { id } }`, &deleted, client.Var("id", before.Id)))
+	require.NotNil(t, deleted.DeleteImage)
+	r = query()
+	require.Len(t, r.PublicAlbum.Images, 1)
+	require.Nil(t, r.PublicAlbum.Images[0].BeforeNumber)
 }

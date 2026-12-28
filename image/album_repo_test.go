@@ -223,7 +223,7 @@ func TestAlbumRepo(t *testing.T) {
 			return &dm.Image{Identifier: id, Name: id + ".png", MIMEType: "image/png", CreatedById: owner.Id}
 		}
 		ok := func(utils.SeekerReader, string, string) error { return nil }
-		stored, err := imageRepo.CreateAndSaveUploadedImageInAlbum(newUpload(), "image/png", []byte("png"), storageDefId, ok, album.Id, "uploaded")
+		stored, err := imageRepo.CreateAndSaveUploadedImageInAlbum(newUpload(), "image/png", []byte("png"), storageDefId, ok, album.Id, "uploaded", "")
 		require.NoError(t, err)
 		ids, captions := listIds(album, 0)
 		require.Equal(t, []string{stored.Image.Id}, ids)
@@ -231,7 +231,7 @@ func TestAlbumRepo(t *testing.T) {
 
 		failing := func(utils.SeekerReader, string, string) error { return errors.New("storage is down") }
 		failed := newUpload()
-		_, err = imageRepo.CreateAndSaveUploadedImageInAlbum(failed, "image/png", []byte("png"), storageDefId, failing, album.Id, "")
+		_, err = imageRepo.CreateAndSaveUploadedImageInAlbum(failed, "image/png", []byte("png"), storageDefId, failing, album.Id, "", "")
 		require.Error(t, err)
 		ids, _ = listIds(album, 0)
 		require.Equal(t, []string{stored.Image.Id}, ids)
@@ -239,11 +239,80 @@ func TestAlbumRepo(t *testing.T) {
 		// A failure adding to the album rolls back the image too.
 		before, err := imageRepo.CountImages(&image.ListImagesFilters{})
 		require.NoError(t, err)
-		_, err = imageRepo.CreateAndSaveUploadedImageInAlbum(newUpload(), "image/png", []byte("png"), storageDefId, ok, uuid.New().String(), "")
+		_, err = imageRepo.CreateAndSaveUploadedImageInAlbum(newUpload(), "image/png", []byte("png"), storageDefId, ok, uuid.New().String(), "", "")
 		require.Error(t, err)
 		after, err := imageRepo.CountImages(&image.ListImagesFilters{})
 		require.NoError(t, err)
 		require.Equal(t, before, after)
+	})
+
+	t.Run("before and after links", func(t *testing.T) {
+		album := newAlbum("before and after")
+		otherAlbum := newAlbum("elsewhere")
+		storageDef, err := storage.NewDBStorageDefRepo(conn).CreateStorageDefinition("fs", `{"mediaRoot":"/nonexistent"}`, "album-before", true, 1)
+		require.NoError(t, err)
+		ok := func(utils.SeekerReader, string, string) error { return nil }
+		upload := func(album *dm.Album, beforeId string) *dm.Image {
+			t.Helper()
+			id := uuid.New().String()
+			stored, err := imageRepo.CreateAndSaveUploadedImageInAlbum(
+				&dm.Image{Identifier: id, Name: id + ".png", MIMEType: "image/png", CreatedById: owner.Id},
+				"image/png", []byte("png"), storageDef.Id, ok, album.Id, "", beforeId,
+			)
+			require.NoError(t, err)
+			return stored.Image
+		}
+		beforeNumbers := func(album *dm.Album) map[int]int {
+			t.Helper()
+			images, _, err := imageRepo.ListAlbumImages(album.Id, 0)
+			require.NoError(t, err)
+			result := map[int]int{}
+			for _, img := range images {
+				result[img.Number] = img.BeforeNumber
+			}
+			after, _, err := imageRepo.ListAlbumImagesAfter(album.Id, 0, 0)
+			require.NoError(t, err)
+			require.Len(t, after, len(images))
+			for _, img := range after {
+				require.Equal(t, result[img.Number], img.BeforeNumber)
+			}
+			return result
+		}
+
+		before := upload(album, "")
+		after := upload(album, before.Id)
+		again := upload(album, before.Id)
+		require.Equal(t, map[int]int{1: 0, 2: 1, 3: 1}, beforeNumbers(album))
+
+		live, err := imageRepo.LiveAlbumImageIds(album.Id, []string{before.Id, after.Id, uuid.New().String(), "nope"})
+		require.NoError(t, err)
+		require.Equal(t, map[string]bool{before.Id: true, after.Id: true}, live)
+
+		// The link shows only in albums that hold the before image too.
+		addToAlbum(otherAlbum, after, "")
+		require.Equal(t, map[int]int{1: 0}, beforeNumbers(otherAlbum))
+		addToAlbum(otherAlbum, before, "")
+		require.Equal(t, map[int]int{1: 2, 2: 0}, beforeNumbers(otherAlbum))
+
+		// A link is not an edit: it does not keep either image from being
+		// deleted.
+		relRepo := image.NewDBImageRelationshipRepo(conn)
+		for _, img := range []*dm.Image{before, after} {
+			has, err := relRepo.HasRelationships(img.Id)
+			require.NoError(t, err)
+			require.False(t, has)
+		}
+
+		// Once the before image is gone, so is the link.
+		_, err = imageRepo.RemoveImagesFromAlbum(otherAlbum.Id, []string{before.Id})
+		require.NoError(t, err)
+		require.Equal(t, map[int]int{1: 0}, beforeNumbers(otherAlbum))
+		past := time.Now().Add(-time.Minute)
+		_, err = imageRepo.SetImagesExpiration([]string{before.Id}, &past)
+		require.NoError(t, err)
+		require.Equal(t, map[int]int{2: 0, 3: 0}, beforeNumbers(album))
+		require.NoError(t, imageRepo.DeleteImageById(again.Id))
+		require.Equal(t, map[int]int{2: 0}, beforeNumbers(album))
 	})
 
 	t.Run("a rolled back upload's file can be deleted", func(t *testing.T) {
@@ -267,7 +336,7 @@ func TestAlbumRepo(t *testing.T) {
 		// The album step fails after the file was stored: the transaction
 		// rolls back, and the file is deleted.
 		saves := image.NewSaveTracker(save, remove)
-		_, err = imageRepo.CreateAndSaveUploadedImageInAlbum(newUpload(), "image/png", []byte("png"), storageDef.Id, saves.Save, uuid.New().String(), "")
+		_, err = imageRepo.CreateAndSaveUploadedImageInAlbum(newUpload(), "image/png", []byte("png"), storageDef.Id, saves.Save, uuid.New().String(), "", "")
 		require.ErrorIs(t, err, image.ErrAlbumNotFound)
 		require.Len(t, stored, 1)
 		deleted, err := saves.DeleteSavedAfter(err)
@@ -277,7 +346,7 @@ func TestAlbumRepo(t *testing.T) {
 
 		// A successful upload keeps its file.
 		saves = image.NewSaveTracker(save, remove)
-		result, err := imageRepo.CreateAndSaveUploadedImageInAlbum(newUpload(), "image/png", []byte("png"), storageDef.Id, saves.Save, album.Id, "")
+		result, err := imageRepo.CreateAndSaveUploadedImageInAlbum(newUpload(), "image/png", []byte("png"), storageDef.Id, saves.Save, album.Id, "", "")
 		require.NoError(t, err)
 		deleted, err = saves.DeleteSavedAfter(err)
 		require.NoError(t, err)

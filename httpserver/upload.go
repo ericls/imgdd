@@ -67,6 +67,9 @@ type uploadOptions struct {
 	AlbumId string
 	// Caption describes the image in the album; only used with AlbumId.
 	Caption string
+	// BeforeImageId is a live image in the album that this one is the
+	// "after" of, or ""; only used with AlbumId.
+	BeforeImageId string
 }
 
 // uploadFile is one file to upload, from a multipart field or a raw request
@@ -226,7 +229,7 @@ func createUploadedImage(
 	// nothing else would ever delete the file.
 	saves := image.NewSaveTracker(storageInstance.Save, storageInstance.Delete)
 	if opts.AlbumId != "" {
-		storedImage, err = imageRepo.CreateAndSaveUploadedImageInAlbum(&img, detectedMimeType, exifRemovedBytes, storageDef.Id, saves.Save, opts.AlbumId, opts.Caption)
+		storedImage, err = imageRepo.CreateAndSaveUploadedImageInAlbum(&img, detectedMimeType, exifRemovedBytes, storageDef.Id, saves.Save, opts.AlbumId, opts.Caption, opts.BeforeImageId)
 	} else {
 		storedImage, err = imageRepo.CreateAndSaveUploadedImage(&img, detectedMimeType, exifRemovedBytes, storageDef.Id, saves.Save)
 	}

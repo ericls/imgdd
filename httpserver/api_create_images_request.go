@@ -15,7 +15,7 @@ import (
 
 // apiCreateImagesFields are the optional createImages fields shared by both
 // request shapes: multipart form fields, or query parameters with a raw body.
-var apiCreateImagesFields = []string{"album", "caption", "expires_in"}
+var apiCreateImagesFields = []string{"album", "caption", "expires_in", "parent"}
 
 // apiRawUploadFilenameField names the image of a raw-body upload.
 const apiRawUploadFilenameField = "filename"

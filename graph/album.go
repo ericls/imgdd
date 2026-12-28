@@ -53,6 +53,10 @@ func publicAlbumImages(images []*dm.AlbumImage) []*model.PublicAlbumImage {
 			caption := entry.Caption
 			item.Caption = &caption
 		}
+		if entry.BeforeNumber > 0 {
+			before := entry.BeforeNumber
+			item.BeforeNumber = &before
+		}
 		result[i] = item
 	}
 	return result
